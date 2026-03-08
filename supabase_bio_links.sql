@@ -1,6 +1,7 @@
 -- =============================================
 -- Bio Links Feature - Database Schema
 -- Create link-in-bio pages (like Linktree)
+-- With: Scheduled Links, Sensitive Content, Password Protection
 -- =============================================
 
 -- Bio Pages table - The main bio page for each user
@@ -27,7 +28,13 @@ CREATE TABLE bio_pages (
   
   -- Branding
   show_branding BOOLEAN DEFAULT true,
-  custom_css TEXT
+  custom_css TEXT,
+
+  -- Sensitive content warning for entire page
+  sensitive_content BOOLEAN DEFAULT false,
+
+  -- Verification badge for premium/trusted users
+  is_verified BOOLEAN DEFAULT false
 );
 
 -- Bio Links table - Individual links on the bio page
@@ -49,7 +56,20 @@ CREATE TABLE bio_links (
   
   -- Optional: Link to seolnk short link for tracking
   short_link_id UUID,
-  short_link_type TEXT -- 'alias', 'quick', 'preview', etc.
+  short_link_type TEXT, -- 'alias', 'quick', 'preview', etc.
+
+  -- Scheduled Links: automatically show/hide links during specific periods
+  start_date TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+  end_date TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+
+  -- Sensitive content flag per-link
+  sensitive_content BOOLEAN DEFAULT false,
+
+  -- Password protection per-link (stores SHA-256 hash)
+  password_hash TEXT DEFAULT NULL,
+
+  -- Type: 'link' (clickable) or 'header' (section divider)
+  type TEXT DEFAULT 'link'
 );
 
 -- Bio Link Analytics - Track clicks on bio links
@@ -210,6 +230,7 @@ CREATE INDEX idx_bio_pages_active ON bio_pages(is_active);
 CREATE INDEX idx_bio_links_bio_page_id ON bio_links(bio_page_id);
 CREATE INDEX idx_bio_links_order ON bio_links(bio_page_id, order_index);
 CREATE INDEX idx_bio_links_active ON bio_links(is_active);
+CREATE INDEX idx_bio_links_schedule ON bio_links(start_date, end_date);
 
 CREATE INDEX idx_bio_link_analytics_link_id ON bio_link_analytics(link_id);
 CREATE INDEX idx_bio_link_analytics_page_id ON bio_link_analytics(bio_page_id);
@@ -237,3 +258,13 @@ BEGIN
   UPDATE bio_links SET clicks = clicks + 1 WHERE id = link_id_param;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- =============================================
+-- Column Documentation
+-- =============================================
+
+COMMENT ON COLUMN bio_links.start_date IS 'When this link becomes visible. NULL = always visible.';
+COMMENT ON COLUMN bio_links.end_date IS 'When this link stops being visible. NULL = never expires.';
+COMMENT ON COLUMN bio_links.sensitive_content IS 'Requires a sensitive content warning before access.';
+COMMENT ON COLUMN bio_links.password_hash IS 'Bcrypt hash of password required to access. NULL = no password.';
+COMMENT ON COLUMN bio_pages.sensitive_content IS 'Requires age verification / sensitive content gate for entire page.';

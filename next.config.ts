@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // @ts-ignore - Turbopack root configuration
+  turbopack: {
+    root: process.cwd(),
+  }
 };
 
 export default nextConfig;

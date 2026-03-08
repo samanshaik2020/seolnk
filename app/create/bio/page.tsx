@@ -8,7 +8,8 @@ import Image from 'next/image'
 import {
     Loader2, Plus, Trash2, GripVertical, Save, Eye, ArrowLeft,
     User, Link as LinkIcon, Palette, Settings, ExternalLink,
-    ChevronDown, ChevronUp, Image as ImageIcon
+    ChevronDown, ChevronUp, Image as ImageIcon, Calendar,
+    Lock, ShieldAlert, Clock, CheckCircle2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -44,6 +45,12 @@ interface BioLink {
     button_style: string
     is_active: boolean
     order_index: number
+    start_date: string
+    end_date: string
+    sensitive_content: boolean
+    password: string
+    has_password?: boolean
+    type: string
     isNew?: boolean
     isDeleted?: boolean
 }
@@ -61,6 +68,8 @@ interface BioPage {
     seo_description: string
     show_branding: boolean
     is_active: boolean
+    sensitive_content: boolean
+    is_verified: boolean
 }
 
 const themes = [
@@ -69,23 +78,23 @@ const themes = [
     { id: 'dark', name: 'Dark', description: 'Sleek dark mode', category: 'Classic' },
     { id: 'minimal', name: 'Minimal', description: 'Simple and clean', category: 'Classic' },
 
+    // Linktree-inspired Themes
+    { id: 'artemis', name: 'Artemis', description: 'Warm beige & sage', category: 'Featured' },
+    { id: 'balcombe', name: 'Balcombe', description: 'Teal ocean feel', category: 'Featured' },
+    { id: 'boultont', name: 'Boultont', description: 'Earthy with salmon', category: 'Featured' },
+    { id: 'bourke', name: 'Bourke', description: 'Athletic blue', category: 'Featured' },
+    { id: 'constance', name: 'Constance', description: 'Clean neutral grey', category: 'Featured' },
+    { id: 'coromandel', name: 'Coromandel', description: 'Warm bakery coral', category: 'Featured' },
+
     // Gradient Themes
     { id: 'gradient', name: 'Gradient', description: 'Vibrant purple to orange', category: 'Gradient' },
     { id: 'sunset', name: 'Sunset', description: 'Warm orange to purple', category: 'Gradient' },
     { id: 'ocean', name: 'Ocean', description: 'Cool blue gradient', category: 'Gradient' },
-    { id: 'forest', name: 'Forest', description: 'Natural green tones', category: 'Gradient' },
-    { id: 'lavender', name: 'Lavender', description: 'Soft purple dreams', category: 'Gradient' },
-    { id: 'candy', name: 'Candy', description: 'Sweet pink vibes', category: 'Gradient' },
-    { id: 'aurora', name: 'Aurora', description: 'Northern lights magic', category: 'Gradient' },
 
     // Premium Themes
+    { id: 'neon', name: 'Neon', description: 'Cyberpunk neon city', category: 'Premium' },
     { id: 'glassmorphism', name: 'Glass', description: 'Modern glass effect', category: 'Premium' },
-    { id: 'neon', name: 'Neon', description: 'Cyberpunk vibes', category: 'Premium' },
     { id: 'midnight', name: 'Midnight', description: 'Elegant dark blue', category: 'Premium' },
-    { id: 'emerald', name: 'Emerald', description: 'Luxurious green', category: 'Premium' },
-    { id: 'coral', name: 'Coral', description: 'Warm coral tones', category: 'Premium' },
-    { id: 'arctic', name: 'Arctic', description: 'Icy cool blues', category: 'Premium' },
-    { id: 'autumn', name: 'Autumn', description: 'Warm fall colors', category: 'Premium' },
 ]
 
 const buttonStyles = [
@@ -171,6 +180,8 @@ function CreateBioContent() {
         seo_description: '',
         show_branding: true,
         is_active: true,
+        sensitive_content: false,
+        is_verified: false,
     })
 
     // Links state
@@ -186,6 +197,11 @@ function CreateBioContent() {
         button_style: 'default',
         is_active: true,
         order_index: 0,
+        start_date: '',
+        end_date: '',
+        sensitive_content: false,
+        password: '',
+        type: 'link',
     })
 
     const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null)
@@ -220,8 +236,18 @@ function CreateBioContent() {
                                 seo_description: existingPage.seo_description || '',
                                 show_branding: existingPage.show_branding !== false,
                                 is_active: existingPage.is_active !== false,
+                                sensitive_content: existingPage.sensitive_content || false,
+                                is_verified: existingPage.is_verified || false,
                             })
-                            setLinks(existingPage.bio_links || [])
+                            setLinks((existingPage.bio_links || []).map((l: Record<string, unknown>) => ({
+                                ...l,
+                                start_date: l.start_date || '',
+                                end_date: l.end_date || '',
+                                sensitive_content: l.sensitive_content || false,
+                                password: '',
+                                has_password: !!l.password_hash,
+                                type: l.type || 'link',
+                            })))
                             setUsernameAvailable(true)
                         }
                     }
@@ -291,11 +317,16 @@ function CreateBioContent() {
 
         try {
             // Save or update bio page
+            // Filter empty social links before saving
+            const cleanedSocialLinks = Object.fromEntries(
+                Object.entries(bioPage.social_links || {}).filter(([, v]) => v && v.trim())
+            )
             const pageRes = await fetch('/api/bio-pages', {
                 method: editId ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     ...bioPage,
+                    social_links: cleanedSocialLinks,
                     id: editId,
                     user_id: userId,
                 }),
@@ -366,9 +397,16 @@ function CreateBioContent() {
             button_style: 'default',
             is_active: true,
             order_index: links.filter(l => !l.isDeleted).length,
+            start_date: '',
+            end_date: '',
+            sensitive_content: false,
+            password: '',
+            type: 'link',
         })
         setLinkDialogOpen(true)
     }
+
+
 
     const editLink = (link: BioLink, index: number) => {
         setEditingLink({ ...link, order_index: index })
@@ -377,14 +415,19 @@ function CreateBioContent() {
     }
 
     const saveLink = () => {
-        if (!newLink.title || !newLink.url) return
+        // Headers only need a title, links need title + url
+        if (newLink.type === 'header') {
+            if (!newLink.title) return
+        } else {
+            if (!newLink.title || !newLink.url) return
 
-        // Validate URL
-        try {
-            new URL(newLink.url)
-        } catch {
-            setError('Please enter a valid URL')
-            return
+            // Validate URL
+            try {
+                new URL(newLink.url)
+            } catch {
+                setError('Please enter a valid URL')
+                return
+            }
         }
 
         if (editingLink !== null) {
@@ -570,23 +613,37 @@ function CreateBioContent() {
                                     {/* Avatar */}
                                     <div className="space-y-2">
                                         <Label htmlFor="avatar">Profile Picture URL</Label>
+                                        <p className="text-xs text-muted-foreground">
+                                            Supports images (JPG, PNG), animated GIFs, and video files (MP4, WebM)
+                                        </p>
                                         <Input
                                             id="avatar"
                                             value={bioPage.avatar_url}
                                             onChange={(e) => setBioPage({ ...bioPage, avatar_url: e.target.value })}
-                                            placeholder="https://example.com/avatar.jpg"
+                                            placeholder="https://example.com/avatar.jpg or .gif or .mp4"
                                         />
                                         {bioPage.avatar_url && (
                                             <div className="mt-2">
                                                 <div className="w-20 h-20 rounded-full overflow-hidden border">
-                                                    <Image
-                                                        src={bioPage.avatar_url}
-                                                        alt="Preview"
-                                                        width={80}
-                                                        height={80}
-                                                        className="object-cover w-full h-full"
-                                                        unoptimized
-                                                    />
+                                                    {/\.(mp4|webm|mov)$/i.test(bioPage.avatar_url) ? (
+                                                        <video
+                                                            src={bioPage.avatar_url}
+                                                            autoPlay
+                                                            loop
+                                                            muted
+                                                            playsInline
+                                                            className="object-cover w-full h-full"
+                                                        />
+                                                    ) : (
+                                                        <Image
+                                                            src={bioPage.avatar_url}
+                                                            alt="Preview"
+                                                            width={80}
+                                                            height={80}
+                                                            className="object-cover w-full h-full"
+                                                            unoptimized
+                                                        />
+                                                    )}
                                                 </div>
                                             </div>
                                         )}
@@ -602,7 +659,7 @@ function CreateBioContent() {
                                     <div>
                                         <CardTitle>Your Links</CardTitle>
                                         <CardDescription>
-                                            Add links that you want to share
+                                            Add and manage links on your bio page
                                         </CardDescription>
                                     </div>
                                     <Button onClick={addLink}>
@@ -629,6 +686,24 @@ function CreateBioContent() {
                                                     <div className="flex-1 min-w-0">
                                                         <p className="font-medium truncate">{link.title}</p>
                                                         <p className="text-sm text-muted-foreground truncate">{link.url}</p>
+                                                        {/* Show badges for scheduling, sensitive, password */}
+                                                        <div className="flex flex-wrap gap-1 mt-1">
+                                                            {(link.start_date || link.end_date) && (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-600">
+                                                                    <Clock className="w-2.5 h-2.5" /> Scheduled
+                                                                </span>
+                                                            )}
+                                                            {link.sensitive_content && (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-600">
+                                                                    <ShieldAlert className="w-2.5 h-2.5" /> Sensitive
+                                                                </span>
+                                                            )}
+                                                            {(link.has_password || link.password) && (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-500/10 text-purple-600">
+                                                                    <Lock className="w-2.5 h-2.5" /> Protected
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <div className="flex items-center gap-1">
                                                         <Button
@@ -777,6 +852,129 @@ function CreateBioContent() {
                                     </div>
                                 </CardContent>
                             </Card>
+
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <CheckCircle2 className="h-5 w-5 text-blue-500" />
+                                        Verification Badge
+                                    </CardTitle>
+                                    <CardDescription>
+                                        Show a verified checkmark next to your name
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="font-medium">Display Verified Badge</p>
+                                            <p className="text-sm text-muted-foreground">
+                                                A blue checkmark will appear next to your display name
+                                            </p>
+                                        </div>
+                                        <Switch
+                                            checked={bioPage.is_verified}
+                                            onCheckedChange={(checked) => setBioPage({ ...bioPage, is_verified: checked })}
+                                        />
+                                    </div>
+                                    {bioPage.is_verified && (
+                                        <div className="rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-800 p-4">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-semibold">{bioPage.title || 'Your Name'}</span>
+                                                <CheckCircle2 className="h-4 w-4 text-blue-500 fill-blue-500" />
+                                            </div>
+                                            <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">Preview of how the badge will look</p>
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+
+
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <ShieldAlert className="h-5 w-5 text-amber-500" />
+                                        Sensitive Content
+                                    </CardTitle>
+                                    <CardDescription>
+                                        Add an age verification / content warning gate
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <p className="font-medium">Enable Content Warning</p>
+                                            <p className="text-sm text-muted-foreground">
+                                                Visitors will see a warning popup before viewing your page.
+                                                They must confirm they are 18+ or consent to viewing sensitive content.
+                                            </p>
+                                        </div>
+                                        <Switch
+                                            checked={bioPage.sensitive_content}
+                                            onCheckedChange={(checked) => setBioPage({ ...bioPage, sensitive_content: checked })}
+                                        />
+                                    </div>
+                                    {bioPage.sensitive_content && (
+                                        <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800 p-4">
+                                            <div className="flex gap-3">
+                                                <ShieldAlert className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                                                <div className="text-sm text-amber-800 dark:text-amber-200">
+                                                    <p className="font-medium mb-1">Content Warning Active</p>
+                                                    <p>Visitors will see an age verification dialog before accessing your bio page. They must click &quot;I am 18+ / I understand&quot; to proceed.</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+
+                            {/* Social Media Links */}
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Social Media Links</CardTitle>
+                                    <CardDescription>
+                                        Add your social profiles — icons appear at the bottom of your bio page
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-3">
+                                    {[
+                                        { key: 'instagram', label: 'Instagram', icon: '📸', placeholder: 'https://instagram.com/username' },
+                                        { key: 'tiktok', label: 'TikTok', icon: '🎵', placeholder: 'https://tiktok.com/@username' },
+                                        { key: 'youtube', label: 'YouTube', icon: '▶️', placeholder: 'https://youtube.com/@channel' },
+                                        { key: 'x', label: 'X (Twitter)', icon: '𝕏', placeholder: 'https://x.com/username' },
+                                        { key: 'facebook', label: 'Facebook', icon: '📘', placeholder: 'https://facebook.com/username' },
+                                        { key: 'linkedin', label: 'LinkedIn', icon: '💼', placeholder: 'https://linkedin.com/in/username' },
+                                        { key: 'github', label: 'GitHub', icon: '💻', placeholder: 'https://github.com/username' },
+                                        { key: 'spotify', label: 'Spotify', icon: '🎧', placeholder: 'https://open.spotify.com/user/...' },
+                                        { key: 'discord', label: 'Discord', icon: '🎮', placeholder: 'https://discord.gg/invite-code' },
+                                        { key: 'twitch', label: 'Twitch', icon: '📺', placeholder: 'https://twitch.tv/username' },
+                                        { key: 'whatsapp', label: 'WhatsApp', icon: '💬', placeholder: 'https://wa.me/phone-number' },
+                                        { key: 'telegram', label: 'Telegram', icon: '✈️', placeholder: 'https://t.me/username' },
+                                        { key: 'pinterest', label: 'Pinterest', icon: '📌', placeholder: 'https://pinterest.com/username' },
+                                        { key: 'snapchat', label: 'Snapchat', icon: '👻', placeholder: 'https://snapchat.com/add/username' },
+                                        { key: 'website', label: 'Website', icon: '🌐', placeholder: 'https://yourwebsite.com' },
+                                        { key: 'email', label: 'Email', icon: '📧', placeholder: 'mailto:you@example.com' },
+                                    ].map(({ key, label, icon, placeholder }) => (
+                                        <div key={key} className="flex items-center gap-3">
+                                            <span className="text-xl w-8 text-center shrink-0">{icon}</span>
+                                            <div className="flex-1">
+                                                <Input
+                                                    placeholder={placeholder}
+                                                    value={(bioPage.social_links as Record<string, string>)?.[key] || ''}
+                                                    onChange={(e) => setBioPage({
+                                                        ...bioPage,
+                                                        social_links: {
+                                                            ...bioPage.social_links,
+                                                            [key]: e.target.value
+                                                        }
+                                                    })}
+                                                />
+                                            </div>
+                                            <span className="text-xs text-muted-foreground hidden sm:block w-20 shrink-0">{label}</span>
+                                        </div>
+                                    ))}
+                                    <p className="text-xs text-muted-foreground mt-2">Leave fields empty to hide them. Only filled platforms will show icons.</p>
+                                </CardContent>
+                            </Card>
                         </TabsContent>
                     </Tabs>
                 </div>
@@ -784,13 +982,14 @@ function CreateBioContent() {
 
             {/* Add/Edit Link Dialog */}
             <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
-                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
+                <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden">
+                    <DialogHeader className="p-6 pb-0">
                         <DialogTitle>{editingLink ? 'Edit Link' : 'Add New Link'}</DialogTitle>
                         <DialogDescription>
                             Add a link to your Linktree page
                         </DialogDescription>
                     </DialogHeader>
+                    <div className="overflow-y-auto max-h-[calc(90vh-10rem)] px-6">
                     <div className="space-y-5 py-4">
                         <div className="space-y-2">
                             <Label htmlFor="link_title">Title</Label>
@@ -878,8 +1077,109 @@ function CreateBioContent() {
                                 </SelectContent>
                             </Select>
                         </div>
+
+                        {/* Divider */}
+                        <div className="border-t pt-4 space-y-4">
+                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Link Management</p>
+
+                            {/* Schedule */}
+                            <div className="space-y-3">
+                                <Label className="flex items-center gap-2">
+                                    <Calendar className="h-4 w-4 text-blue-500" />
+                                    Schedule Link
+                                </Label>
+                                <p className="text-xs text-muted-foreground -mt-1">
+                                    Set start/end dates to automatically show this link during a promo or launch
+                                </p>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="start_date" className="text-xs">Start Date</Label>
+                                        <Input
+                                            id="start_date"
+                                            type="datetime-local"
+                                            value={newLink.start_date}
+                                            onChange={(e) => setNewLink({ ...newLink, start_date: e.target.value })}
+                                            className="text-sm"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="end_date" className="text-xs">End Date</Label>
+                                        <Input
+                                            id="end_date"
+                                            type="datetime-local"
+                                            value={newLink.end_date}
+                                            onChange={(e) => setNewLink({ ...newLink, end_date: e.target.value })}
+                                            className="text-sm"
+                                        />
+                                    </div>
+                                </div>
+                                {(newLink.start_date || newLink.end_date) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setNewLink({ ...newLink, start_date: '', end_date: '' })}
+                                        className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+                                    >
+                                        Clear schedule
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Sensitive Content per-link */}
+                            <div className="flex items-center justify-between py-2">
+                                <div className="flex items-center gap-2">
+                                    <ShieldAlert className="h-4 w-4 text-amber-500" />
+                                    <div>
+                                        <p className="text-sm font-medium">Sensitive Content</p>
+                                        <p className="text-xs text-muted-foreground">Show a warning before opening this link</p>
+                                    </div>
+                                </div>
+                                <Switch
+                                    checked={newLink.sensitive_content}
+                                    onCheckedChange={(checked) => setNewLink({ ...newLink, sensitive_content: checked })}
+                                />
+                            </div>
+
+                            {/* Password Protection */}
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <Lock className="h-4 w-4 text-purple-500" />
+                                        <div>
+                                            <p className="text-sm font-medium">Password Protection</p>
+                                            <p className="text-xs text-muted-foreground">Require a password to access this link</p>
+                                        </div>
+                                    </div>
+                                    <Switch
+                                        checked={newLink.password.length > 0 || !!newLink.has_password}
+                                        onCheckedChange={(checked) => {
+                                            if (!checked) {
+                                                setNewLink({ ...newLink, password: '', has_password: false })
+                                            } else {
+                                                // Just toggle on, user will type password
+                                                setNewLink({ ...newLink, has_password: true })
+                                            }
+                                        }}
+                                    />
+                                </div>
+                                {(newLink.password.length > 0 || newLink.has_password) && (
+                                    <div className="pl-6 space-y-2">
+                                        <Input
+                                            type="password"
+                                            value={newLink.password}
+                                            onChange={(e) => setNewLink({ ...newLink, password: e.target.value })}
+                                            placeholder={newLink.has_password && !newLink.password ? '••••••• (leave blank to keep current)' : 'Enter password'}
+                                            className="text-sm"
+                                        />
+                                        {newLink.has_password && !newLink.password && (
+                                            <p className="text-xs text-green-600">🔒 This link is currently password protected</p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     </div>
-                    <DialogFooter>
+                    </div>
+                    <DialogFooter className="p-6 pt-4 border-t">
                         <Button variant="outline" onClick={() => setLinkDialogOpen(false)}>
                             Cancel
                         </Button>
@@ -900,23 +1200,23 @@ function getThemePreviewClass(themeId: string): string {
         dark: 'bg-gradient-to-br from-zinc-800 to-black',
         minimal: 'bg-white border border-black',
 
+        // Featured (Linktree-inspired)
+        artemis: 'bg-gradient-to-b from-[#c5b9a8] to-[#a89b88]',
+        balcombe: 'bg-gradient-to-b from-[#2a9d8f] to-[#1a7a70]',
+        boultont: 'bg-gradient-to-b from-[#5c4a3a] to-[#3d3025]',
+        bourke: 'bg-gradient-to-b from-[#2563eb] to-[#1e40af]',
+        constance: 'bg-gradient-to-b from-[#e8e4df] to-[#cec6bd]',
+        coromandel: 'bg-gradient-to-b from-[#f5ebe0] to-[#e3d5c3]',
+
         // Gradient
         gradient: 'bg-gradient-to-br from-purple-500 via-pink-500 to-orange-400',
         sunset: 'bg-gradient-to-br from-orange-400 via-rose-500 to-purple-600',
         ocean: 'bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700',
-        forest: 'bg-gradient-to-br from-green-400 via-emerald-500 to-teal-600',
-        lavender: 'bg-gradient-to-br from-purple-300 via-violet-400 to-purple-500',
-        candy: 'bg-gradient-to-br from-pink-400 via-rose-400 to-pink-500',
-        aurora: 'bg-gradient-to-br from-green-400 via-cyan-500 to-purple-600',
 
         // Premium
+        neon: 'bg-gradient-to-b from-[#1a0533] to-[#150525]',
         glassmorphism: 'bg-gradient-to-br from-slate-700 via-purple-800 to-slate-700',
-        neon: 'bg-black border border-cyan-500/50',
         midnight: 'bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900',
-        emerald: 'bg-gradient-to-br from-emerald-600 via-green-700 to-emerald-800',
-        coral: 'bg-gradient-to-br from-orange-300 via-rose-400 to-pink-400',
-        arctic: 'bg-gradient-to-br from-cyan-100 via-blue-200 to-indigo-300',
-        autumn: 'bg-gradient-to-br from-amber-400 via-orange-500 to-red-600',
     }
     return classes[themeId] || classes.default
 }

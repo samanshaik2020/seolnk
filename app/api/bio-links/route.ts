@@ -2,6 +2,15 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { checkUrlSafety, getThreatDescription } from '@/lib/safe-browsing'
 
+// Simple SHA-256 hash function for password protection
+async function simpleHash(str: string): Promise<string> {
+    const encoder = new TextEncoder()
+    const data = encoder.encode(str)
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data)
+    const hashArray = Array.from(new Uint8Array(hashBuffer))
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -49,29 +58,39 @@ export async function POST(request: NextRequest) {
             animation,
             button_style,
             is_active,
-            order_index
+            order_index,
+            type
         } = body
 
-        if (!bio_page_id || !title || !url) {
-            return NextResponse.json({ error: 'Bio page ID, title, and URL are required' }, { status: 400 })
+        if (!bio_page_id || !title) {
+            return NextResponse.json({ error: 'Bio page ID and title are required' }, { status: 400 })
         }
 
-        // Validate URL
-        try {
-            new URL(url)
-        } catch {
-            return NextResponse.json({ error: 'Invalid URL format' }, { status: 400 })
-        }
+        const linkType = type || 'link'
 
-        // Check URL safety before proceeding
-        const safetyCheck = await checkUrlSafety(url)
-        if (!safetyCheck.safe) {
-            const threatType = safetyCheck.threats[0]?.threatType || 'UNKNOWN'
-            return NextResponse.json({
-                error: 'Unsafe URL detected',
-                message: getThreatDescription(threatType),
-                threatType
-            }, { status: 400 })
+        // Headers don't need URL validation
+        if (linkType === 'link') {
+            if (!url) {
+                return NextResponse.json({ error: 'URL is required for links' }, { status: 400 })
+            }
+
+            // Validate URL
+            try {
+                new URL(url)
+            } catch {
+                return NextResponse.json({ error: 'Invalid URL format' }, { status: 400 })
+            }
+
+            // Check URL safety before proceeding
+            const safetyCheck = await checkUrlSafety(url)
+            if (!safetyCheck.safe) {
+                const threatType = safetyCheck.threats[0]?.threatType || 'UNKNOWN'
+                return NextResponse.json({
+                    error: 'Unsafe URL detected',
+                    message: getThreatDescription(threatType),
+                    threatType
+                }, { status: 400 })
+            }
         }
 
         // Get the max order_index if not provided
@@ -88,12 +107,13 @@ export async function POST(request: NextRequest) {
             finalOrderIndex = maxOrder ? maxOrder.order_index + 1 : 0
         }
 
+
         const { data, error } = await supabase
             .from('bio_links')
             .insert({
                 bio_page_id,
                 title,
-                url,
+                url: linkType === 'header' ? '' : url,
                 icon: icon || null,
                 icon_type: icon_type || 'emoji',
                 thumbnail_url: thumbnail_url || null,
