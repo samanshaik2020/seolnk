@@ -30,7 +30,7 @@ For a new Supabase database, run the scripts in this order in the Supabase SQL E
 13. `supabase_bio_links.sql`
 14. `supabase_harden_access.sql`
 
-For an existing SEOLnk database with all feature tables, apply only `supabase_harden_access.sql` before deploying this version. It updates permissions, provides the transactional rotator function, and adds the private `contact_messages` table. Support staff can read submissions in the Supabase Table Editor. The contact form confirms receipt after Supabase saves the message.
+For an existing SEOLnk database with all feature tables, apply the latest `supabase_harden_access.sql`. It adds missing bio columns for schedules, password protection, and other optional bio features, updates permissions, provides the transactional rotator function, and adds the private `contact_messages` table. Support staff can read submissions in the Supabase Table Editor. The contact form confirms receipt after Supabase saves the message.
 
 ## Checks
 

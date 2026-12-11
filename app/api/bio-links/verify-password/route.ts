@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
         // Get the link's password hash
         const { data: link, error } = await supabase
             .from('bio_links')
-            .select('id, url, password_hash, start_date, end_date, bio_pages!inner(is_active)')
+            .select('*, bio_pages!inner(is_active)')
             .eq('id', link_id)
             .eq('is_active', true)
             .eq('bio_pages.is_active', true)

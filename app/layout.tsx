@@ -117,17 +117,11 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
-      { url: "/icon.png", type: "image/png", sizes: "32x32" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
     ],
     shortcut: "/favicon.ico",
     apple: [
       { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
-    ],
-    other: [
-      {
-        rel: "apple-touch-icon-precomposed",
-        url: "/apple-icon.png",
-      },
     ],
   },
 
@@ -149,8 +143,8 @@ export const metadata: Metadata = {
     // Pinterest Verification (if needed)
     "p:domain_verify": "your-pinterest-verification-code",
 
-    // Apple Mobile Web App
-    "apple-mobile-web-app-capable": "yes",
+    // Mobile Web App
+    "mobile-web-app-capable": "yes",
     "apple-mobile-web-app-status-bar-style": "black-translucent",
     "apple-mobile-web-app-title": "SEOLnk",
 

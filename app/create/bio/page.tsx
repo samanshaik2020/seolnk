@@ -1,8 +1,9 @@
 'use client'
 
 import { authenticatedFetch } from '@/lib/authenticated-fetch'
+import { bioUsernameError, isBioUsername } from '@/lib/bio-username'
 
-import { useEffect, useState, useCallback, Suspense } from 'react'
+import { useEffect, useState, Suspense } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -198,8 +199,12 @@ function CreateBioContent() {
         type: 'link',
     })
 
-    const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null)
-    const [checkingUsername, setCheckingUsername] = useState(false)
+    const [usernameCheck, setUsernameCheck] = useState<{
+        username: string
+        status: 'available' | 'taken' | 'unavailable'
+    } | null>(null)
+    const usernameStatus = usernameCheck?.username === bioPage.username ? usernameCheck.status : null
+    const checkingUsername = Boolean(userId && !editId && isBioUsername(bioPage.username) && !usernameStatus)
 
     useEffect(() => {
         const checkUser = async () => {
@@ -242,7 +247,6 @@ function CreateBioContent() {
                                 has_password: !!l.has_password,
                                 type: l.type || 'link',
                             })))
-                            setUsernameAvailable(true)
                         }
                     }
                 }
@@ -255,53 +259,48 @@ function CreateBioContent() {
         checkUser()
     }, [router, editId])
 
-    // Check username availability
-    const checkUsername = useCallback(async (username: string) => {
-        if (!username || username.length < 3) {
-            setUsernameAvailable(null)
-            return
-        }
-
-        setCheckingUsername(true)
-        try {
-            const res = await fetch(`/api/bio-pages?username=${username}`)
-            if (res.status === 404) {
-                setUsernameAvailable(true)
-            } else if (res.ok) {
-                const { bioPage: existing } = await res.json()
-                // Available if it's our own page
-                setUsernameAvailable(Boolean(editId && existing.id === editId))
-            } else {
-                setUsernameAvailable(false)
-            }
-        } catch {
-            setUsernameAvailable(null)
-        }
-        setCheckingUsername(false)
-    }, [editId])
-
     useEffect(() => {
-        const timer = setTimeout(() => {
-            if (bioPage.username && !editId) {
-                checkUsername(bioPage.username)
+        const username = bioPage.username
+        if (!userId || editId || !isBioUsername(username)) return
+
+        const controller = new AbortController()
+        const timer = setTimeout(async () => {
+            const params = new URLSearchParams({ username })
+            if (savedPageId) params.set('page_id', savedPageId)
+            try {
+                const response = await authenticatedFetch(`/api/bio-pages/availability?${params}`, {
+                    signal: controller.signal,
+                })
+                if (!response.ok) throw new Error('Username check failed')
+                const { available } = await response.json()
+                if (!controller.signal.aborted) {
+                    setUsernameCheck({ username, status: available ? 'available' : 'taken' })
+                }
+            } catch {
+                if (!controller.signal.aborted) {
+                    setUsernameCheck({ username, status: 'unavailable' })
+                }
             }
         }, 500)
-        return () => clearTimeout(timer)
-    }, [bioPage.username, editId, checkUsername])
+        return () => {
+            clearTimeout(timer)
+            controller.abort()
+        }
+    }, [bioPage.username, editId, savedPageId, userId])
 
     const handleSave = async () => {
         if (!userId) return
 
         // Validation
-        if (!bioPage.username || bioPage.username.length < 3) {
-            setError('Username must be at least 3 characters')
+        if (!isBioUsername(bioPage.username)) {
+            setError(bioUsernameError)
             return
         }
         if (!bioPage.title) {
             setError('Title is required')
             return
         }
-        if (usernameAvailable === false) {
+        if (usernameStatus === 'taken') {
             setError('Username is already taken')
             return
         }
@@ -544,9 +543,15 @@ function CreateBioContent() {
                                                 <Input
                                                     id="username"
                                                     value={bioPage.username}
-                                                    onChange={(e) => setBioPage({ ...bioPage, username: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '') })}
+                                                    onChange={(event) => {
+                                                        const username = event.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '')
+                                                        if (username === bioPage.username) return
+                                                        setUsernameCheck(null)
+                                                        setBioPage(previous => ({ ...previous, username }))
+                                                    }}
                                                     className="rounded-l-none"
                                                     placeholder="username"
+                                                    maxLength={30}
                                                     disabled={!!editId}
                                                 />
                                                 {checkingUsername && (
@@ -554,12 +559,11 @@ function CreateBioContent() {
                                                 )}
                                             </div>
                                         </div>
-                                        {usernameAvailable === true && !editId && (
-                                            <p className="text-sm text-green-600">✓ Username is available</p>
-                                        )}
-                                        {usernameAvailable === false && (
-                                            <p className="text-sm text-destructive">✗ Username is already taken</p>
-                                        )}
+                                        <div role="status">
+                                            {usernameStatus === 'available' && <p className="text-sm text-green-600">Username is available.</p>}
+                                            {usernameStatus === 'taken' && <p className="text-sm text-destructive">Username is already taken.</p>}
+                                            {usernameStatus === 'unavailable' && <p className="text-sm text-muted-foreground">Couldn’t check availability. You can still try saving.</p>}
+                                        </div>
                                     </div>
 
                                     {/* Title */}

@@ -1,6 +1,18 @@
 -- Apply after the feature schemas. Safe to rerun on an existing installation.
 begin;
 
+-- Older bio installations predate these optional features.
+alter table public.bio_pages
+  add column if not exists sensitive_content boolean default false,
+  add column if not exists is_verified boolean default false;
+
+alter table public.bio_links
+  add column if not exists start_date timestamptz,
+  add column if not exists end_date timestamptz,
+  add column if not exists sensitive_content boolean default false,
+  add column if not exists password_hash text,
+  add column if not exists type text default 'link';
+
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on
   public.cards, public.rotators, public.rotator_urls, public.expiring_links,

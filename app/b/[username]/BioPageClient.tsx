@@ -360,7 +360,7 @@ function getSocialEmoji(platform: string): string {
 export default function BioPageClient({ username }: { username: string }) {
     const [bioPage, setBioPage] = useState<BioPage | null>(null)
     const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<'not-found' | 'unavailable' | null>(null)
     const [copied, setCopied] = useState(false)
     const [userAgent, setUserAgent] = useState('')
     const [webFallbackLinkId, setWebFallbackLinkId] = useState<string | null>(null)
@@ -374,14 +374,19 @@ export default function BioPageClient({ username }: { username: string }) {
     const [unlockedLinks, setUnlockedLinks] = useState<Record<string, string>>({})
 
     useEffect(() => {
+        const controller = new AbortController()
         const fetchBioPage = async () => {
             try {
-                const res = await fetch(`/api/bio-pages?username=${username}`)
+                const res = await fetch(`/api/bio-pages?username=${encodeURIComponent(username)}`, {
+                    signal: controller.signal,
+                })
                 if (!res.ok) {
-                    const data = await res.json()
-                    throw new Error(data.error || 'Bio page not found')
+                    if (!controller.signal.aborted) setError(res.status === 404 ? 'not-found' : 'unavailable')
+                    return
                 }
                 const { bioPage } = await res.json()
+                if (controller.signal.aborted) return
+                setError(null)
                 setUserAgent(navigator.userAgent)
                 setBioPage(bioPage)
 
@@ -395,13 +400,14 @@ export default function BioPageClient({ username }: { username: string }) {
                         user_agent: navigator.userAgent
                     })
                 }).catch(console.error)
-            } catch (err) {
-                setError(err instanceof Error ? err.message : 'Failed to load bio page')
+            } catch {
+                if (!controller.signal.aborted) setError('unavailable')
             } finally {
-                setLoading(false)
+                if (!controller.signal.aborted) setLoading(false)
             }
         }
         fetchBioPage()
+        return () => controller.abort()
     }, [username])
 
     const destinationFor = (link: BioLink) => getBioLinkDestination(
@@ -473,14 +479,17 @@ export default function BioPageClient({ username }: { username: string }) {
     }
 
     if (error || !bioPage) {
+        const unavailable = error === 'unavailable'
         return (
             <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100 p-4">
                 <div className="text-center">
                     <div className="w-16 h-16 rounded-full bg-slate-200 flex items-center justify-center mx-auto mb-4">
                         <User className="w-8 h-8 text-slate-400" />
                     </div>
-                    <h1 className="text-2xl font-bold text-slate-800 mb-2">Page Not Found</h1>
-                    <p className="text-slate-600 mb-6">The bio page @{username} doesn&apos;t exist or has been removed.</p>
+                    <h1 className="text-2xl font-bold text-slate-800 mb-2">{unavailable ? 'Page unavailable' : 'Page not found'}</h1>
+                    <p className="text-slate-600 mb-6">
+                        {unavailable ? 'This bio page couldn’t load. Try again in a moment.' : `The bio page @${username} doesn’t exist or has been removed.`}
+                    </p>
                     <Button asChild><Link href="/">Create Your Own Bio Page</Link></Button>
                 </div>
             </div>

@@ -1,6 +1,6 @@
 export type LinkSecrets = {
     url: string
-    password_hash: string | null
+    password_hash?: string | null
 }
 
 export function bioLinkData<Link extends LinkSecrets>(link: Link, publicView = false) {

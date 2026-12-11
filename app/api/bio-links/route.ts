@@ -4,6 +4,18 @@ import { checkUrlSafety, getThreatDescription } from '@/lib/safe-browsing'
 import { bioLinkData } from '@/lib/bio-link-data'
 import { hashLinkPassword, isLinkPassword } from '@/lib/link-password'
 
+const optionalDefaults = {
+    type: 'link',
+    start_date: null,
+    end_date: null,
+    sensitive_content: false,
+    password_hash: null,
+}
+
+function bioLinkUpgradeRequired() {
+    return NextResponse.json({ error: 'This link feature requires the bio database upgrade.' }, { status: 503 })
+}
+
 // GET - Get bio links for a bio page
 export async function GET(request: NextRequest) {
     try {
@@ -125,18 +137,19 @@ export async function POST(request: NextRequest) {
                 button_style: button_style || 'default',
                 is_active: is_active !== false,
                 order_index: finalOrderIndex,
-                type: linkType,
-                start_date: start_date || null,
-                end_date: end_date || null,
-                sensitive_content: sensitive_content === true,
-                password_hash: linkType === 'link' && password ? await hashLinkPassword(password) : null,
+                ...(linkType === 'header' ? { type: linkType } : {}),
+                ...(start_date ? { start_date } : {}),
+                ...(end_date ? { end_date } : {}),
+                ...(sensitive_content === true ? { sensitive_content: true } : {}),
+                ...(linkType === 'link' && password ? { password_hash: await hashLinkPassword(password) } : {}),
             })
             .select()
             .single()
 
         if (error) {
-            console.error('Supabase error:', error)
-            return NextResponse.json({ error: error.message }, { status: 500 })
+            if (error.code === 'PGRST204') return bioLinkUpgradeRequired()
+            console.error('Bio link creation failed:', error.code)
+            return NextResponse.json({ error: 'Couldn’t create the bio link.' }, { status: 500 })
         }
 
         return NextResponse.json({ link: bioLinkData(data) })
@@ -151,7 +164,7 @@ export async function PUT(request: NextRequest) {
     try {
         const auth = await requireApiUser(request)
         if (auth.error) return auth.error
-        const { db: supabase } = auth
+        const { db: supabase, user } = auth
 
         const body = await request.json()
 
@@ -241,6 +254,30 @@ export async function PUT(request: NextRequest) {
             updateData.password_hash = null
         }
 
+        const optionalUpdates = Object.entries(optionalDefaults).filter(([column]) => column in updateData)
+        if (optionalUpdates.length) {
+            const { data: existing, error: lookupError } = await supabase
+                .from('bio_links')
+                .select('*, bio_pages!inner(id)')
+                .eq('id', id)
+                .eq('bio_pages.user_id', user.id)
+                .maybeSingle()
+            if (lookupError) {
+                console.error('Bio link lookup failed:', lookupError.code)
+                return NextResponse.json({ error: 'Couldn’t load the bio link to update it.' }, { status: 500 })
+            }
+            if (!existing) {
+                return NextResponse.json({ error: 'Bio link not found' }, { status: 404 })
+            }
+
+            for (const [column, defaultValue] of optionalUpdates) {
+                if (Object.hasOwn(existing, column)) continue
+                // A missing column can represent the legacy default, but cannot store an enabled feature.
+                if (updateData[column] !== defaultValue) return bioLinkUpgradeRequired()
+                delete updateData[column]
+            }
+        }
+
         const { data, error } = await supabase
             .from('bio_links')
             .update(updateData)
@@ -249,8 +286,12 @@ export async function PUT(request: NextRequest) {
             .single()
 
         if (error) {
-            console.error('Supabase error:', error)
-            return NextResponse.json({ error: error.message }, { status: 500 })
+            if (error.code === 'PGRST204') return bioLinkUpgradeRequired()
+            if (error.code === 'PGRST116') {
+                return NextResponse.json({ error: 'Bio link not found' }, { status: 404 })
+            }
+            console.error('Bio link update failed:', error.code)
+            return NextResponse.json({ error: 'Couldn’t update the bio link.' }, { status: 500 })
         }
 
         return NextResponse.json({ link: bioLinkData(data) })
