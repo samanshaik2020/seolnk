@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { LogOut, LayoutDashboard, LogIn } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
-export default function AuthButton() {
+export default function AuthButton({ showDashboardLink = true }: { showDashboardLink?: boolean }) {
     const [user, setUser] = useState<User | null>(null)
     const [loading, setLoading] = useState(true)
     const router = useRouter()
@@ -62,12 +62,14 @@ export default function AuthButton() {
     if (user) {
         return (
             <div className="flex items-center gap-2">
-                <Button variant="ghost" asChild>
-                    <Link href="/dashboard">
-                        <LayoutDashboard className="mr-2 h-4 w-4" />
-                        Dashboard
-                    </Link>
-                </Button>
+                {showDashboardLink && (
+                    <Button variant="ghost" asChild>
+                        <Link href="/dashboard">
+                            <LayoutDashboard className="mr-2 h-4 w-4" />
+                            Dashboard
+                        </Link>
+                    </Button>
+                )}
                 <Button variant="outline" onClick={handleLogout}>
                     <LogOut className="mr-2 h-4 w-4" />
                     Logout
