@@ -1,25 +1,23 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { NextRequest, NextResponse } from 'next/server'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+import { hashLinkPassword, verifyLinkPassword } from '@/lib/link-password'
 
 // POST - Verify password for a protected bio link
 export async function POST(request: NextRequest) {
     try {
         const { link_id, password } = await request.json()
 
-        if (!link_id || !password) {
+        if (typeof link_id !== 'string' || typeof password !== 'string' || !password || password.length > 256) {
             return NextResponse.json({ error: 'Link ID and password are required' }, { status: 400 })
         }
 
         // Get the link's password hash
         const { data: link, error } = await supabase
             .from('bio_links')
-            .select('password_hash')
+            .select('id, url, password_hash, start_date, end_date, bio_pages!inner(is_active)')
             .eq('id', link_id)
+            .eq('is_active', true)
+            .eq('bio_pages.is_active', true)
             .single()
 
         if (error || !link) {
@@ -30,34 +28,25 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'This link is not password protected' }, { status: 400 })
         }
 
-        // Simple hash comparison (using the same simple hash function)
-        // For production, you'd want to use bcrypt, but we keep it simple here
-        const inputHash = await simpleHash(password)
-        const isValid = inputHash === link.password_hash
+        const now = Date.now()
+        if ((link.start_date && Date.parse(link.start_date) > now) ||
+            (link.end_date && Date.parse(link.end_date) <= now)) {
+            return NextResponse.json({ error: 'Link not found' }, { status: 404 })
+        }
 
-        if (!isValid) {
+        if (!await verifyLinkPassword(password, link.password_hash)) {
             return NextResponse.json({ error: 'Incorrect password' }, { status: 401 })
         }
 
-        // Return the link URL on success
-        const { data: fullLink } = await supabase
-            .from('bio_links')
-            .select('url')
-            .eq('id', link_id)
-            .single()
+        if (!link.password_hash.startsWith('scrypt:')) {
+            await supabase.from('bio_links')
+                .update({ password_hash: await hashLinkPassword(password) })
+                .eq('id', link.id).eq('password_hash', link.password_hash)
+        }
 
-        return NextResponse.json({ success: true, url: fullLink?.url })
+        return NextResponse.json({ success: true, url: link.url })
     } catch (error) {
         console.error('API error:', error)
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
     }
-}
-
-// Simple hash function (consistent between client and server)
-async function simpleHash(str: string): Promise<string> {
-    const encoder = new TextEncoder()
-    const data = encoder.encode(str)
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-    const hashArray = Array.from(new Uint8Array(hashBuffer))
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
 }

@@ -149,7 +149,7 @@ export function ToolsShowcase() {
                         Six Ways to <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-purple-500 to-pink-500">Supercharge</span> Your Links
                     </h2>
                     <p className="text-base sm:text-lg md:text-xl text-muted-foreground">
-                        From social media optimization to password protection, we've got every link use case covered.
+                        From social media optimization to password protection, we&apos;ve got every link use case covered.
                     </p>
                 </motion.div>
 

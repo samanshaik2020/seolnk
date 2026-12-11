@@ -1,26 +1,24 @@
-import { createClient } from '@supabase/supabase-js'
+import { bioLinkData, type LinkSecrets } from '@/lib/bio-link-data'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { requireApiUser } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 // GET - Get bio pages for a user or a single bio page by username
 export async function GET(request: NextRequest) {
     try {
         const { searchParams } = new URL(request.url)
-        const userId = searchParams.get('user_id')
         const username = searchParams.get('username')
         const id = searchParams.get('id')
 
         if (username) {
             // Get single bio page by username (public)
-            const { data, error } = await supabase
+            const { data, error } = await supabaseAdmin
                 .from('bio_pages')
                 .select(`
-                    *,
-                    bio_links (*)
+                    id, username, title, description, avatar_url, theme, theme_config,
+                    social_links, seo_title, seo_description, show_branding, sensitive_content, is_verified,
+                    bio_links (id, title, url, icon, icon_type, thumbnail_url, animation, button_style,
+                               is_active, order_index, clicks, start_date, end_date, sensitive_content, password_hash, type)
                 `)
                 .eq('username', username)
                 .eq('is_active', true)
@@ -41,21 +39,29 @@ export async function GET(request: NextRequest) {
                     .sort((a: { order_index: number }, b: { order_index: number }) => a.order_index - b.order_index)
             }
 
-            return NextResponse.json({ bioPage: data })
+            return NextResponse.json({ bioPage: { ...data, bio_links: (data.bio_links || []).map((link: LinkSecrets) => bioLinkData(link, true)) } })
         }
+
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: userDb, user: { id: userId } } = auth
 
         if (id) {
             // Get single bio page by ID (for editing)
-            const { data, error } = await supabase
+            const { data, error } = await userDb
                 .from('bio_pages')
                 .select(`
                     *,
                     bio_links (*)
                 `)
                 .eq('id', id)
+                .eq('user_id', userId)
                 .single()
 
             if (error) {
+                if (error.code === 'PGRST116') {
+                    return NextResponse.json({ error: 'Bio page not found' }, { status: 404 })
+                }
                 console.error('Supabase error:', error)
                 return NextResponse.json({ error: error.message }, { status: 500 })
             }
@@ -65,15 +71,11 @@ export async function GET(request: NextRequest) {
                 data.bio_links = data.bio_links.sort((a: { order_index: number }, b: { order_index: number }) => a.order_index - b.order_index)
             }
 
-            return NextResponse.json({ bioPage: data })
-        }
-
-        if (!userId) {
-            return NextResponse.json({ error: 'User ID required' }, { status: 400 })
+            return NextResponse.json({ bioPage: { ...data, bio_links: (data.bio_links || []).map((link: LinkSecrets) => bioLinkData(link)) } })
         }
 
         // Get all bio pages for user
-        const { data, error } = await supabase
+        const { data, error } = await userDb
             .from('bio_pages')
             .select('*')
             .eq('user_id', userId)
@@ -94,9 +96,12 @@ export async function GET(request: NextRequest) {
 // POST - Create a new bio page
 export async function POST(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
+
         const body = await request.json()
         const {
-            user_id,
             username,
             title,
             description,
@@ -106,11 +111,13 @@ export async function POST(request: NextRequest) {
             social_links,
             seo_title,
             seo_description,
-            show_branding
+            show_branding,
+            is_active,
+            sensitive_content
         } = body
 
-        if (!user_id || !username || !title) {
-            return NextResponse.json({ error: 'User ID, username, and title are required' }, { status: 400 })
+        if (typeof username !== 'string' || !title) {
+            return NextResponse.json({ error: 'Username and title are required' }, { status: 400 })
         }
 
         // Validate username format (alphanumeric, underscores, hyphens)
@@ -128,7 +135,7 @@ export async function POST(request: NextRequest) {
         }
 
         // Check if username is taken
-        const { data: existing } = await supabase
+        const { data: existing } = await supabaseAdmin
             .from('bio_pages')
             .select('id')
             .eq('username', username.toLowerCase())
@@ -152,7 +159,8 @@ export async function POST(request: NextRequest) {
                 seo_title: seo_title || null,
                 seo_description: seo_description || null,
                 show_branding: show_branding !== false,
-                is_active: true
+                is_active: is_active !== false,
+                sensitive_content: sensitive_content === true
             })
             .select()
             .single()
@@ -172,10 +180,13 @@ export async function POST(request: NextRequest) {
 // PUT - Update a bio page
 export async function PUT(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
+
         const body = await request.json()
         const {
             id,
-            user_id,
             username,
             title,
             description,
@@ -186,11 +197,12 @@ export async function PUT(request: NextRequest) {
             seo_title,
             seo_description,
             show_branding,
-            is_active
+            is_active,
+            sensitive_content
         } = body
 
-        if (!id || !user_id) {
-            return NextResponse.json({ error: 'Bio page ID and user_id are required' }, { status: 400 })
+        if (!id) {
+            return NextResponse.json({ error: 'Bio page ID is required' }, { status: 400 })
         }
 
         const updateData: Record<string, unknown> = {
@@ -206,7 +218,7 @@ export async function PUT(request: NextRequest) {
                 }, { status: 400 })
             }
 
-            const { data: existing } = await supabase
+            const { data: existing } = await supabaseAdmin
                 .from('bio_pages')
                 .select('id')
                 .eq('username', username.toLowerCase())
@@ -230,6 +242,7 @@ export async function PUT(request: NextRequest) {
         if (seo_description !== undefined) updateData.seo_description = seo_description
         if (show_branding !== undefined) updateData.show_branding = show_branding
         if (is_active !== undefined) updateData.is_active = is_active
+        if (sensitive_content !== undefined) updateData.sensitive_content = sensitive_content === true
 
         const { data, error } = await supabase
             .from('bio_pages')
@@ -254,12 +267,15 @@ export async function PUT(request: NextRequest) {
 // DELETE - Delete a bio page
 export async function DELETE(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: userId } } = auth
+
         const { searchParams } = new URL(request.url)
         const id = searchParams.get('id')
-        const userId = searchParams.get('user_id')
 
-        if (!id || !userId) {
-            return NextResponse.json({ error: 'Bio page ID and user_id are required' }, { status: 400 })
+        if (!id) {
+            return NextResponse.json({ error: 'Bio page ID are required' }, { status: 400 })
         }
 
         const { error } = await supabase

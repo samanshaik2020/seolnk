@@ -141,10 +141,13 @@ CREATE POLICY "Users can delete their own bio pages"
 -- Bio Links Policies
 -- =============================================
 
--- Public can view active links on active bio pages
-CREATE POLICY "Public can view bio links"
+-- The public bio page uses the server API, which withholds protected destinations.
+CREATE POLICY "Owners can view bio links"
   ON bio_links FOR SELECT
-  USING (true);
+  TO authenticated
+  USING (EXISTS (
+    SELECT 1 FROM public.bio_pages WHERE id = bio_page_id AND user_id = auth.uid()
+  ));
 
 -- Users can insert links to their own bio pages
 CREATE POLICY "Users can insert their own bio links"

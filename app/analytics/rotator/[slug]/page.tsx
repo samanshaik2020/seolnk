@@ -37,6 +37,7 @@ interface RotatorData {
 export default function RotatorAnalyticsPage({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = use(params)
     const [loading, setLoading] = useState(true)
+    const [loadedAt] = useState(Date.now)
     const [rotator, setRotator] = useState<RotatorData | null>(null)
     const [urls, setUrls] = useState<RotatorUrl[]>([])
     const [clicks, setClicks] = useState<ClickEntry[]>([])
@@ -137,7 +138,7 @@ export default function RotatorAnalyticsPage({ params }: { params: Promise<{ slu
     // Calculate trends
     const last7Days = clicks.filter(c => {
         const date = new Date(c.clicked_at)
-        const diffDays = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24))
+        const diffDays = Math.floor((loadedAt - date.getTime()) / (1000 * 60 * 60 * 24))
         return diffDays < 7
     }).length
 

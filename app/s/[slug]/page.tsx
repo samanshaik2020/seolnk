@@ -1,12 +1,7 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import PasswordPage from './PasswordPage'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 export default async function ProtectedRedirectPage({
     params,
@@ -18,7 +13,7 @@ export default async function ProtectedRedirectPage({
     // Fetch the protected link
     const { data: link, error } = await supabase
         .from('password_protected_links')
-        .select('*')
+        .select('title, is_active')
         .eq('slug', slug)
         .single()
 

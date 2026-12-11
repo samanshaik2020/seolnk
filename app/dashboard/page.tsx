@@ -1,12 +1,13 @@
 'use client'
 
+import { protectedLinkFields } from '@/lib/protected-links'
+
 import { useEffect, useState, Suspense } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Loader2, BarChart3, Copy, Check, Plus, Trash2, Edit, Link as LinkIcon, Repeat, Clock, LayoutDashboard, Menu, X, Lock, Zap, FolderOpen, User } from 'lucide-react'
+import { Loader2, BarChart3, Copy, Check, Plus, Trash2, Edit, Link as LinkIcon, Repeat, Clock, Menu, X, Lock, Zap, FolderOpen, User } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -167,7 +168,7 @@ function DashboardContent() {
         // Fetch Protected Links
         const { data: protectedData } = await supabase
             .from('password_protected_links')
-            .select('*')
+            .select(protectedLinkFields)
             .eq('user_id', userId)
             .order('created_at', { ascending: false })
 

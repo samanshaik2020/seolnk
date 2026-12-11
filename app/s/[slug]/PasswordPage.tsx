@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Lock, Loader2, AlertCircle, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -18,7 +17,6 @@ export default function PasswordPage({ slug, title }: PasswordPageProps) {
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
-    const router = useRouter()
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
@@ -40,7 +38,7 @@ export default function PasswordPage({ slug, title }: PasswordPageProps) {
             } else {
                 setError(json.error || 'Incorrect password')
             }
-        } catch (err) {
+        } catch {
             setError('Something went wrong. Please try again.')
         } finally {
             setLoading(false)

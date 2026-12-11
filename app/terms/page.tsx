@@ -66,7 +66,7 @@ export default function TermsPage() {
                         {/* Introduction */}
                         <section className="mb-12">
                             <p className="text-lg leading-relaxed text-muted-foreground">
-                                Welcome to SEOLnk! These Terms and Conditions ("Terms") govern your use of our link management platform
+                                Welcome to SEOLnk! These Terms and Conditions (&quot;Terms&quot;) govern your use of our link management platform
                                 and services. By accessing or using SEOLnk, you agree to be bound by these Terms. If you do not agree,
                                 please do not use our services.
                             </p>
@@ -286,7 +286,7 @@ export default function TermsPage() {
                             </p>
                             <ul className="space-y-2">
                                 <li>
-                                    SEOLnk is provided "AS IS" and "AS AVAILABLE" without warranties of any kind, either express or implied
+                                    SEOLnk is provided &quot;AS IS&quot; and &quot;AS AVAILABLE&quot; without warranties of any kind, either express or implied
                                 </li>
                                 <li>
                                     We do not guarantee that our service will be uninterrupted, secure, or error-free

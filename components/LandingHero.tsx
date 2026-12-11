@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image'
+
 import Link from 'next/link';
 import { motion, Variants } from 'framer-motion';
 import { Eye, Link2, Repeat, Clock, Lock, User, BarChart3, Shield, Globe, Zap, CheckCircle2, ArrowRight, Sparkles, Play, Star, TrendingUp, Users, MousePointerClick, ChevronRight } from 'lucide-react';
@@ -300,8 +302,11 @@ export function LandingHero() {
 
                             {/* Dashboard Image */}
                             <div className="relative bg-background">
-                                <img
+                                <Image
                                     src="/dashboard-demo.png"
+                                    width={1024}
+                                    height={496}
+                                    sizes="(min-width: 1024px) 896px, 100vw"
                                     alt="SEOLnk Dashboard Interface - Edit Link with Real-time Social Preview"
                                     className="w-full h-auto"
                                     style={{ display: 'block' }}
@@ -385,7 +390,7 @@ export function LandingHero() {
                             </span>
                         </h2>
                         <p className="text-lg sm:text-xl text-muted-foreground">
-                            From social media optimization to password protection — we've got every link use case covered.
+                            From social media optimization to password protection — we&apos;ve got every link use case covered.
                         </p>
                     </motion.div>
 
@@ -520,7 +525,7 @@ export function LandingHero() {
                                     ))}
                                 </div>
                                 <p className="text-muted-foreground mb-6 leading-relaxed italic">
-                                    "{testimonial.content}"
+                                    &quot;{testimonial.content}&quot;
                                 </p>
                                 <div className="flex items-center gap-3">
                                     <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-purple-500 flex items-center justify-center text-white font-semibold text-sm">

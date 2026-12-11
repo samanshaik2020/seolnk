@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
-import { User, Instagram, Link, Palette, BarChart, DollarSign } from 'lucide-react';
+import { User, Instagram, Palette, BarChart, DollarSign } from 'lucide-react';
 import { BlogLayout } from '@/components/BlogLayout';
-import { BlogSection, FeatureCard, BestPractices, ExampleBox } from '@/components/BlogComponents';
+import { BlogSection, FeatureCard, BestPractices } from '@/components/BlogComponents';
 
 export const metadata: Metadata = {
     title: 'Bio Links Guide - Your Personal Link-in-Bio Page | SEOLnk',

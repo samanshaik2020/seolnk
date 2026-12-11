@@ -1,29 +1,20 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { NextRequest, NextResponse } from 'next/server'
-import crypto from 'crypto'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
-
-function hashPassword(password: string): string {
-    return crypto.createHash('sha256').update(password).digest('hex')
-}
+import { hashLinkPassword, verifyLinkPassword } from '@/lib/link-password'
 
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json()
         const { slug, password } = body
 
-        if (!slug || !password) {
+        if (typeof slug !== 'string' || typeof password !== 'string' || !password || password.length > 256) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
         }
 
         // Fetch the link
         const { data: link, error } = await supabase
             .from('password_protected_links')
-            .select('*')
+            .select('id, is_active, password_hash, original_url')
             .eq('slug', slug)
             .single()
 
@@ -36,9 +27,14 @@ export async function POST(request: NextRequest) {
         }
 
         // Verify password
-        const inputHash = hashPassword(password)
-        if (inputHash !== link.password_hash) {
+        if (!await verifyLinkPassword(password, link.password_hash)) {
             return NextResponse.json({ error: 'Incorrect password' }, { status: 401 })
+        }
+
+        if (!link.password_hash.startsWith('scrypt:')) {
+            await supabase.from('password_protected_links')
+                .update({ password_hash: await hashLinkPassword(password) })
+                .eq('id', link.id).eq('password_hash', link.password_hash)
         }
 
         // Log analytics with referrer and user agent

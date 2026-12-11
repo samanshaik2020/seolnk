@@ -1,10 +1,6 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { requireApiUser } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 // POST - Track bio page view or link click
 export async function POST(request: NextRequest) {
@@ -61,13 +57,16 @@ export async function POST(request: NextRequest) {
 // GET - Get analytics for a bio page
 export async function GET(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: userId } } = auth
+
         const { searchParams } = new URL(request.url)
         const bioPageId = searchParams.get('bio_page_id')
-        const userId = searchParams.get('user_id')
         const days = parseInt(searchParams.get('days') || '30')
 
-        if (!bioPageId || !userId) {
-            return NextResponse.json({ error: 'Bio page ID and user_id required' }, { status: 400 })
+        if (!bioPageId) {
+            return NextResponse.json({ error: 'Bio page ID required' }, { status: 400 })
         }
 
         // Verify ownership

@@ -1,5 +1,3 @@
-declare module 'probe-image-size';
-
 interface Card {
     id: string;
     created_at: string;

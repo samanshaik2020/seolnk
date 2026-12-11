@@ -1,23 +1,17 @@
-import { createClient } from '@supabase/supabase-js'
+import { requireApiUser, validateCampaign } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { nanoid } from 'nanoid'
 import { checkUrlSafety, getThreatDescription } from '@/lib/safe-browsing'
 
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
-
 // GET - List quick links
 export async function GET(request: NextRequest) {
     try {
-        const { searchParams } = new URL(request.url)
-        const userId = searchParams.get('user_id')
-        const campaignId = searchParams.get('campaign_id')
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: userId } } = auth
 
-        if (!userId) {
-            return NextResponse.json({ error: 'User ID required' }, { status: 400 })
-        }
+        const { searchParams } = new URL(request.url)
+        const campaignId = searchParams.get('campaign_id')
 
         let query = supabase
             .from('quick_links')
@@ -50,11 +44,18 @@ export async function GET(request: NextRequest) {
 // POST - Create a quick link
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { title, original_url, campaign_id, notes, create_short_link, user_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!title || !original_url || !user_id) {
-            return NextResponse.json({ error: 'Title, URL and user_id are required' }, { status: 400 })
+        const body = await request.json()
+        const { title, original_url, campaign_id, notes, create_short_link } = body
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
+
+        if (!title || !original_url) {
+            return NextResponse.json({ error: 'Title, URL are required' }, { status: 400 })
         }
 
         // Validate URL
@@ -110,11 +111,18 @@ export async function POST(request: NextRequest) {
 // PUT - Update a quick link
 export async function PUT(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { id, title, original_url, campaign_id, notes, user_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!id || !user_id) {
-            return NextResponse.json({ error: 'Link ID and user_id are required' }, { status: 400 })
+        const body = await request.json()
+        const { id, title, original_url, campaign_id, notes } = body
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
+
+        if (!id) {
+            return NextResponse.json({ error: 'Link ID are required' }, { status: 400 })
         }
 
         const updateData: Record<string, unknown> = {
@@ -122,7 +130,13 @@ export async function PUT(request: NextRequest) {
         }
 
         if (title) updateData.title = title
-        if (original_url) updateData.original_url = original_url
+        if (original_url !== undefined) {
+            const safety = await checkUrlSafety(original_url)
+            if (!safety.safe) {
+                return NextResponse.json({ error: getThreatDescription(safety.threats[0].threatType) }, { status: 400 })
+            }
+            updateData.original_url = original_url
+        }
         if (campaign_id !== undefined) updateData.campaign_id = campaign_id || null
         if (notes !== undefined) updateData.notes = notes
 
@@ -149,12 +163,15 @@ export async function PUT(request: NextRequest) {
 // DELETE - Delete a quick link
 export async function DELETE(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: userId } } = auth
+
         const { searchParams } = new URL(request.url)
         const id = searchParams.get('id')
-        const userId = searchParams.get('user_id')
 
-        if (!id || !userId) {
-            return NextResponse.json({ error: 'Link ID and user_id are required' }, { status: 400 })
+        if (!id) {
+            return NextResponse.json({ error: 'Link ID are required' }, { status: 400 })
         }
 
         const { error } = await supabase

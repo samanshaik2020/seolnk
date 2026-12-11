@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { Eye, Image, Share2, TrendingUp, Palette, Target } from 'lucide-react';
+import { Eye, TrendingUp, Palette, Target } from 'lucide-react';
 import { BlogLayout } from '@/components/BlogLayout';
 import { BlogSection, FeatureCard, BestPractices, ExampleBox } from '@/components/BlogComponents';
 

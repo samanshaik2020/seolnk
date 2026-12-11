@@ -42,7 +42,7 @@ export default function PricingPage() {
                         </h1>
 
                         <p className="text-lg sm:text-xl text-white/90 mb-4 max-w-2xl mx-auto">
-                            We're finalizing our pricing tiers to offer the best value for your needs.
+                            We&apos;re finalizing our pricing tiers to offer the best value for your needs.
                         </p>
                     </div>
                 </div>
@@ -69,10 +69,10 @@ export default function PricingPage() {
                                 <Clock className="h-12 w-12 text-primary" />
                             </div>
                             <h2 className="text-3xl sm:text-4xl font-bold mb-4">
-                                We're Working on It!
+                                We&apos;re Working on It!
                             </h2>
                             <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto">
-                                Our pricing plans are being carefully crafted to provide maximum value. We'll have flexible
+                                Our pricing plans are being carefully crafted to provide maximum value. We&apos;ll have flexible
                                 options for individuals, teams, and enterprises.
                             </p>
                             <div className="flex flex-col sm:flex-row gap-4 justify-center">

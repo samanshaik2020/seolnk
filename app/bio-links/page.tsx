@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -45,6 +47,19 @@ export default function BioLinksPage() {
     const [sidebarOpen, setSidebarOpen] = useState(false)
     const router = useRouter()
 
+    const fetchBioPages = useCallback(async () => {
+        setLoading(true)
+        try {
+            const res = await authenticatedFetch('/api/bio-pages')
+            const { bioPages: pages } = await res.json()
+            setBioPages(pages || [])
+        } catch (err) {
+            console.error('Failed to fetch bio pages:', err)
+        } finally {
+            setLoading(false)
+        }
+    }, [])
+
     useEffect(() => {
         const checkUser = async () => {
             try {
@@ -54,27 +69,15 @@ export default function BioLinksPage() {
                     return
                 }
                 setUserId(user.id)
-                fetchBioPages(user.id)
+                await fetchBioPages()
             } catch (err) {
                 console.error('Auth check failed:', err)
                 router.push('/login')
             }
         }
         checkUser()
-    }, [router])
+    }, [router, fetchBioPages])
 
-    const fetchBioPages = async (uid: string) => {
-        setLoading(true)
-        try {
-            const res = await fetch(`/api/bio-pages?user_id=${uid}`)
-            const { bioPages: pages } = await res.json()
-            setBioPages(pages || [])
-        } catch (err) {
-            console.error('Failed to fetch bio pages:', err)
-        } finally {
-            setLoading(false)
-        }
-    }
 
     const copyToClipboard = (text: string, id: string) => {
         navigator.clipboard.writeText(text)
@@ -86,7 +89,7 @@ export default function BioLinksPage() {
         if (!deleteId || !userId) return
 
         try {
-            await fetch(`/api/bio-pages?id=${deleteId}&user_id=${userId}`, {
+            await authenticatedFetch(`/api/bio-pages?id=${deleteId}`, {
                 method: 'DELETE'
             })
             setBioPages(bioPages.filter(p => p.id !== deleteId))

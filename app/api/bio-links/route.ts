@@ -1,24 +1,16 @@
-import { createClient } from '@supabase/supabase-js'
+import { requireApiUser } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { checkUrlSafety, getThreatDescription } from '@/lib/safe-browsing'
-
-// Simple SHA-256 hash function for password protection
-async function simpleHash(str: string): Promise<string> {
-    const encoder = new TextEncoder()
-    const data = encoder.encode(str)
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-    const hashArray = Array.from(new Uint8Array(hashBuffer))
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+import { bioLinkData } from '@/lib/bio-link-data'
+import { hashLinkPassword, isLinkPassword } from '@/lib/link-password'
 
 // GET - Get bio links for a bio page
 export async function GET(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user } = auth
+
         const { searchParams } = new URL(request.url)
         const bioPageId = searchParams.get('bio_page_id')
 
@@ -28,7 +20,8 @@ export async function GET(request: NextRequest) {
 
         const { data, error } = await supabase
             .from('bio_links')
-            .select('*')
+            .select('*, bio_pages!inner(id)')
+            .eq('bio_pages.user_id', user.id)
             .eq('bio_page_id', bioPageId)
             .order('order_index', { ascending: true })
 
@@ -37,7 +30,7 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: error.message }, { status: 500 })
         }
 
-        return NextResponse.json({ links: data })
+        return NextResponse.json({ links: data.map(link => bioLinkData(link)) })
     } catch (error) {
         console.error('API error:', error)
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -47,6 +40,10 @@ export async function GET(request: NextRequest) {
 // POST - Create a new bio link
 export async function POST(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase } = auth
+
         const body = await request.json()
         const {
             bio_page_id,
@@ -59,14 +56,21 @@ export async function POST(request: NextRequest) {
             button_style,
             is_active,
             order_index,
-            type
+            type,
+            start_date,
+            end_date,
+            sensitive_content,
+            password,
         } = body
 
         if (!bio_page_id || !title) {
             return NextResponse.json({ error: 'Bio page ID and title are required' }, { status: 400 })
         }
 
-        const linkType = type || 'link'
+        if (password && !isLinkPassword(password)) {
+            return NextResponse.json({ error: 'Use a password between 4 and 256 characters' }, { status: 400 })
+        }
+        const linkType = type === 'header' ? 'header' : 'link'
 
         // Headers don't need URL validation
         if (linkType === 'link') {
@@ -120,7 +124,12 @@ export async function POST(request: NextRequest) {
                 animation: animation || 'none',
                 button_style: button_style || 'default',
                 is_active: is_active !== false,
-                order_index: finalOrderIndex
+                order_index: finalOrderIndex,
+                type: linkType,
+                start_date: start_date || null,
+                end_date: end_date || null,
+                sensitive_content: sensitive_content === true,
+                password_hash: linkType === 'link' && password ? await hashLinkPassword(password) : null,
             })
             .select()
             .single()
@@ -130,7 +139,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: error.message }, { status: 500 })
         }
 
-        return NextResponse.json({ link: data })
+        return NextResponse.json({ link: bioLinkData(data) })
     } catch (error) {
         console.error('API error:', error)
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -140,6 +149,10 @@ export async function POST(request: NextRequest) {
 // PUT - Update a bio link or reorder links
 export async function PUT(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase } = auth
+
         const body = await request.json()
 
         // Handle bulk reorder
@@ -151,7 +164,10 @@ export async function PUT(request: NextRequest) {
                     .eq('id', link.id)
             )
 
-            await Promise.all(updates)
+            const results = await Promise.all(updates)
+            if (results.some(result => result.error)) {
+                return NextResponse.json({ error: 'Could not reorder the links' }, { status: 400 })
+            }
             return NextResponse.json({ success: true })
         }
 
@@ -166,7 +182,13 @@ export async function PUT(request: NextRequest) {
             animation,
             button_style,
             is_active,
-            order_index
+            order_index,
+            type,
+            start_date,
+            end_date,
+            sensitive_content,
+            password,
+            has_password,
         } = body
 
         if (!id) {
@@ -178,7 +200,10 @@ export async function PUT(request: NextRequest) {
         }
 
         if (title !== undefined) updateData.title = title
-        if (url !== undefined) {
+        if (type === 'header') {
+            updateData.url = ''
+            updateData.password_hash = null
+        } else if (url !== undefined) {
             try {
                 new URL(url)
                 // Check URL safety before proceeding
@@ -203,6 +228,18 @@ export async function PUT(request: NextRequest) {
         if (button_style !== undefined) updateData.button_style = button_style
         if (is_active !== undefined) updateData.is_active = is_active
         if (order_index !== undefined) updateData.order_index = order_index
+        if (type !== undefined) updateData.type = type === 'header' ? 'header' : 'link'
+        if (start_date !== undefined) updateData.start_date = start_date || null
+        if (end_date !== undefined) updateData.end_date = end_date || null
+        if (sensitive_content !== undefined) updateData.sensitive_content = sensitive_content === true
+        if (type !== 'header' && password) {
+            if (!isLinkPassword(password)) {
+                return NextResponse.json({ error: 'Use a password between 4 and 256 characters' }, { status: 400 })
+            }
+            updateData.password_hash = await hashLinkPassword(password)
+        } else if (has_password === false) {
+            updateData.password_hash = null
+        }
 
         const { data, error } = await supabase
             .from('bio_links')
@@ -216,7 +253,7 @@ export async function PUT(request: NextRequest) {
             return NextResponse.json({ error: error.message }, { status: 500 })
         }
 
-        return NextResponse.json({ link: data })
+        return NextResponse.json({ link: bioLinkData(data) })
     } catch (error) {
         console.error('API error:', error)
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -226,6 +263,10 @@ export async function PUT(request: NextRequest) {
 // DELETE - Delete a bio link
 export async function DELETE(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase } = auth
+
         const { searchParams } = new URL(request.url)
         const id = searchParams.get('id')
 

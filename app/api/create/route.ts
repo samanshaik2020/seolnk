@@ -1,13 +1,23 @@
+import { requireApiUser, validateCampaign } from '@/lib/api-auth'
 import { NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
-import { supabaseAdmin } from '@/lib/supabase-admin'
 import { nanoid } from 'nanoid'
-import probe from 'probe-image-size'
+import { isHttpUrl } from '@/lib/http-url'
 import { checkUrlSafety, getThreatDescription } from '@/lib/safe-browsing'
+
+function imageDimension(value: unknown, fallback: number) {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 32768 ? value : fallback
+}
 
 export async function POST(request: Request) {
     try {
-        const { title, description, imageUrl, originalUrl, user_id, campaign_id } = await request.json()
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
+
+        const { title, description, imageUrl, originalUrl, imageWidth, imageHeight, campaign_id } = await request.json()
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
 
         // Check URL safety before proceeding
         const safetyCheck = await checkUrlSafety(originalUrl)
@@ -20,22 +30,13 @@ export async function POST(request: Request) {
             }, { status: 400 })
         }
 
-        // Validate image and get dimensions
-        let dimensions
-        try {
-            dimensions = await probe(imageUrl, {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-                }
-            })
-        } catch (error) {
-            console.error('Image probe error:', error)
-            return NextResponse.json({ error: 'Invalid image URL or image not accessible' }, { status: 400 })
+        if (!isHttpUrl(imageUrl)) {
+            return NextResponse.json({ error: 'Enter a valid image URL' }, { status: 400 })
         }
 
         const slug = nanoid(8) // Generate a short 8-char slug
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabase
             .from('cards')
             .insert([
                 {
@@ -43,10 +44,10 @@ export async function POST(request: Request) {
                     description,
                     image_url: imageUrl,
                     slug,
-                    image_width: dimensions.width,
-                    image_height: dimensions.height,
+                    image_width: imageDimension(imageWidth, 1200),
+                    image_height: imageDimension(imageHeight, 630),
                     original_url: originalUrl,
-                    user_id: user_id || null,
+                    user_id,
                     campaign_id: campaign_id || null,
                 },
             ])
@@ -67,7 +68,14 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
     try {
-        const { id, title, description, imageUrl, originalUrl, user_id, campaign_id } = await request.json()
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
+
+        const { id, title, description, imageUrl, originalUrl, imageWidth, imageHeight, campaign_id } = await request.json()
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
 
         if (!id) {
             return NextResponse.json({ error: 'ID is required' }, { status: 400 })
@@ -84,27 +92,18 @@ export async function PUT(request: Request) {
             }, { status: 400 })
         }
 
-        // Validate image and get dimensions
-        let dimensions
-        try {
-            dimensions = await probe(imageUrl, {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-                }
-            })
-        } catch (error) {
-            console.error('Image probe error:', error)
-            return NextResponse.json({ error: 'Invalid image URL or image not accessible' }, { status: 400 })
+        if (!isHttpUrl(imageUrl)) {
+            return NextResponse.json({ error: 'Enter a valid image URL' }, { status: 400 })
         }
 
-        const { data, error } = await supabaseAdmin
+        const { data, error } = await supabase
             .from('cards')
             .update({
                 title,
                 description,
                 image_url: imageUrl,
-                image_width: dimensions.width,
-                image_height: dimensions.height,
+                image_width: imageDimension(imageWidth, 1200),
+                image_height: imageDimension(imageHeight, 630),
                 original_url: originalUrl,
                 campaign_id: campaign_id || null,
             })

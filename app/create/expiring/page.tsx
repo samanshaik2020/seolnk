@@ -1,5 +1,7 @@
 'use client'
 
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
 import { useState, useEffect, Suspense } from 'react'
 import { motion } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -31,7 +33,7 @@ function ExpiringContent() {
     })
 
     // URL Safety Check Hook
-    const { isChecking: isCheckingUrl, isUnsafe, threatMessage, checkUrl, reset: resetUrlCheck } = useUrlSafety()
+    const { isChecking: isCheckingUrl, isUnsafe, screenedUrl, warning: urlWarning, threatMessage, checkUrl, reset: resetUrlCheck } = useUrlSafety()
 
     useEffect(() => {
         const checkUser = async () => {
@@ -82,14 +84,13 @@ function ExpiringContent() {
         if (!targetId || !userId) return
 
         try {
-            await fetch('/api/expiring', {
+            await authenticatedFetch('/api/expiring', {
                 method: 'PUT',
                 body: JSON.stringify({
                     id: targetId,
                     title: formData.title,
                     original_url: formData.originalUrl,
                     expires_at: new Date(formData.expiresAt).toISOString(),
-                    user_id: userId,
                     campaign_id: newCampaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
@@ -135,14 +136,13 @@ function ExpiringContent() {
                 return
             }
 
-            const res = await fetch('/api/expiring', {
+            const res = await authenticatedFetch('/api/expiring', {
                 method: editId ? 'PUT' : 'POST',
                 body: JSON.stringify({
                     id: editId,
                     title: formData.title,
                     original_url: formData.originalUrl,
                     expires_at: expiresAt.toISOString(),
-                    user_id: user.id,
                     campaign_id: campaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
@@ -254,7 +254,7 @@ function ExpiringContent() {
                                                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                                                     </div>
                                                 )}
-                                                {!isCheckingUrl && formData.originalUrl && !isUnsafe && (
+                                                {!isCheckingUrl && screenedUrl === formData.originalUrl && !isUnsafe && (
                                                     <div className="absolute right-3 top-1/2 -translate-y-1/2">
                                                         <ShieldCheck className="h-4 w-4 text-green-500" />
                                                     </div>
@@ -265,6 +265,7 @@ function ExpiringContent() {
                                                     </div>
                                                 )}
                                             </div>
+                                            {urlWarning && <p role="status" className="text-sm text-muted-foreground">{urlWarning}</p>}
                                             {isUnsafe && threatMessage && (
                                                 <motion.div
                                                     initial={{ opacity: 0, y: -10 }}

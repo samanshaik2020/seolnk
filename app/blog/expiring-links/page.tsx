@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { Clock, Zap, Calendar, TrendingDown, Flame } from 'lucide-react';
+import { Clock, Calendar, TrendingDown, Flame } from 'lucide-react';
 import { BlogLayout } from '@/components/BlogLayout';
 import { BlogSection, FeatureCard, BestPractices, ExampleBox } from '@/components/BlogComponents';
 
@@ -57,7 +57,7 @@ export default function ExpiringLinksPage() {
             <BlogSection title="Use Cases">
                 <div className="grid gap-4">
                     <ExampleBox title="🛍️ Flash Sales" variant="warning">
-                        <p className="text-sm mb-2">"24-hour sale ends at midnight!"</p>
+                        <p className="text-sm mb-2">&quot;24-hour sale ends at midnight!&quot;</p>
                         <p className="text-xs text-muted-foreground">Automatic expiration when sale ends</p>
                     </ExampleBox>
 
@@ -84,7 +84,7 @@ export default function ExpiringLinksPage() {
                     <div className="p-6 rounded-xl bg-gradient-to-r from-yellow-500/10 to-orange-500/10 border border-yellow-500/20">
                         <h4 className="font-bold text-lg mb-2">⏱️ Countdown Timer</h4>
                         <p className="text-muted-foreground text-sm">
-                            Display a live countdown on the landing page: "This link expires in 5 hours, 32 minutes".
+                            Display a live countdown on the landing page: &quot;This link expires in 5 hours, 32 minutes&quot;.
                             Builds urgency and FOMO with customizable design.
                         </p>
                     </div>
@@ -100,7 +100,7 @@ export default function ExpiringLinksPage() {
                     <div className="p-6 rounded-xl bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20">
                         <h4 className="font-bold text-lg mb-2">🔄 Redirect After Expiration</h4>
                         <p className="text-muted-foreground text-sm">
-                            Automatically send users to your homepage, a "sorry you missed it" page,
+                            Automatically send users to your homepage, a &quot;sorry you missed it&quot; page,
                             current promotions, or alternative offerings.
                         </p>
                     </div>

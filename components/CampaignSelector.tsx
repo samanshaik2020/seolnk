@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
+import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,13 +14,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select"
 import { FolderPlus, FolderOpen, Check, Loader2, X, ChevronDown } from 'lucide-react'
 
 interface Campaign {
@@ -48,46 +43,40 @@ const CAMPAIGN_COLORS = [
 
 export function CampaignSelector({ userId, selectedCampaignId, onCampaignChange, className }: CampaignSelectorProps) {
     const [campaigns, setCampaigns] = useState<Campaign[]>([])
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [dialogOpen, setDialogOpen] = useState(false)
     const [createMode, setCreateMode] = useState(false)
     const [creating, setCreating] = useState(false)
     const [newCampaignName, setNewCampaignName] = useState('')
     const [selectedColor, setSelectedColor] = useState(CAMPAIGN_COLORS[0])
 
-    const fetchCampaigns = useCallback(async () => {
-        if (!userId) return
-
-        setLoading(true)
-        try {
-            const res = await fetch(`/api/campaigns?user_id=${userId}`)
-            if (res.ok) {
-                const { campaigns: data } = await res.json()
-                setCampaigns(data || [])
-            }
-        } catch (err) {
-            console.error('Failed to fetch campaigns:', err)
-        } finally {
-            setLoading(false)
-        }
-    }, [userId])
-
     useEffect(() => {
-        fetchCampaigns()
-    }, [fetchCampaigns])
+        if (!userId) return
+        let current = true
+        authenticatedFetch('/api/campaigns').then(async response => {
+            if (response.ok) {
+                const { campaigns: data } = await response.json()
+                if (current) setCampaigns(data || [])
+            }
+        }).catch(err => {
+            console.error('Failed to fetch campaigns:', err)
+        }).finally(() => {
+            if (current) setLoading(false)
+        })
+        return () => { current = false }
+    }, [userId])
 
     const handleCreateCampaign = async () => {
         if (!newCampaignName.trim() || !userId) return
 
         setCreating(true)
         try {
-            const res = await fetch('/api/campaigns', {
+            const res = await authenticatedFetch('/api/campaigns', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name: newCampaignName.trim(),
                     color: selectedColor,
-                    user_id: userId
                 })
             })
 
@@ -206,7 +195,7 @@ export function CampaignSelector({ userId, selectedCampaignId, onCampaignChange,
                         </div>
                     ) : (
                         <div className="py-4 space-y-2 max-h-[300px] overflow-y-auto">
-                            {loading ? (
+                            {loading && userId ? (
                                 <div className="flex items-center justify-center py-8">
                                     <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                                 </div>
@@ -232,7 +221,7 @@ export function CampaignSelector({ userId, selectedCampaignId, onCampaignChange,
                                         </div>
                                         <div className="flex-1">
                                             <p className="font-medium">No Campaign</p>
-                                            <p className="text-xs text-muted-foreground">Don't add to any campaign</p>
+                                            <p className="text-xs text-muted-foreground">Don&apos;t add to any campaign</p>
                                         </div>
                                         {!selectedCampaignId && (
                                             <Check className="h-5 w-5 text-primary" />

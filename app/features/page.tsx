@@ -1,6 +1,6 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Sparkles, Link as LinkIcon, Repeat, Clock, Lock, Zap, User, Eye, BarChart3, Shield, Globe, Palette } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Sparkles, Repeat, Clock, Lock, Zap, User, Eye, BarChart3, Shield, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {

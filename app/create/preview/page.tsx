@@ -1,5 +1,7 @@
 'use client'
 
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
 import { useState, useEffect, Suspense } from 'react'
 import { motion } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -14,6 +16,21 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CampaignSelector } from '@/components/CampaignSelector'
 import { useUrlSafety } from '@/hooks/useUrlSafety'
+
+function getImageDimensions(url: string): Promise<{ imageWidth?: number; imageHeight?: number }> {
+    return new Promise(resolve => {
+        const image = new window.Image()
+        const timeout = window.setTimeout(() => complete({}), 4000)
+        function complete(dimensions: { imageWidth?: number; imageHeight?: number }) {
+            window.clearTimeout(timeout)
+            image.onload = image.onerror = null
+            resolve(dimensions)
+        }
+        image.onload = () => complete({ imageWidth: image.naturalWidth, imageHeight: image.naturalHeight })
+        image.onerror = () => complete({})
+        image.src = url
+    })
+}
 
 function PreviewContent() {
     const [loading, setLoading] = useState(false)
@@ -35,7 +52,7 @@ function PreviewContent() {
     })
 
     // URL Safety Check Hook
-    const { isChecking: isCheckingUrl, isUnsafe, threatMessage, checkUrl, reset: resetUrlCheck } = useUrlSafety()
+    const { isChecking: isCheckingUrl, isUnsafe, screenedUrl, warning: urlWarning, threatMessage, checkUrl, reset: resetUrlCheck } = useUrlSafety()
 
     useEffect(() => {
         const checkUser = async () => {
@@ -118,12 +135,11 @@ function PreviewContent() {
         if (!targetId || !userId) return
 
         try {
-            await fetch('/api/create', {
+            await authenticatedFetch('/api/create', {
                 method: 'PUT',
                 body: JSON.stringify({
                     ...formData,
                     id: targetId,
-                    user_id: userId,
                     campaign_id: newCampaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
@@ -162,17 +178,19 @@ function PreviewContent() {
                 return
             }
 
-            const res = await fetch('/api/create', {
+            const dimensions = await getImageDimensions(formData.imageUrl)
+            const res = await authenticatedFetch('/api/create', {
                 method: editId ? 'PUT' : 'POST',
                 body: JSON.stringify({
                     ...formData,
+                    ...dimensions,
                     id: editId,
-                    user_id: user.id,
                     campaign_id: campaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
             })
             const json = await res.json()
+            if (!res.ok) throw new Error(json.error || 'Could not save the preview link')
             if (json.slug) {
                 setGeneratedUrl(`${window.location.origin}/p/${json.slug}`)
             }
@@ -180,7 +198,7 @@ function PreviewContent() {
                 setCreatedId(json.id)
             }
         } catch (err) {
-            console.error(err)
+            alert(err instanceof Error ? err.message : 'Could not save the preview link')
         } finally {
             setLoading(false)
         }
@@ -271,7 +289,7 @@ function PreviewContent() {
                                                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                                                     </div>
                                                 )}
-                                                {!isCheckingUrl && formData.originalUrl && !isUnsafe && (
+                                                {!isCheckingUrl && screenedUrl === formData.originalUrl && !isUnsafe && (
                                                     <div className="absolute right-3 top-1/2 -translate-y-1/2">
                                                         <ShieldCheck className="h-4 w-4 text-green-500" />
                                                     </div>
@@ -282,6 +300,7 @@ function PreviewContent() {
                                                     </div>
                                                 )}
                                             </div>
+                                            {urlWarning && <p role="status" className="text-sm text-muted-foreground">{urlWarning}</p>}
                                             {isUnsafe && threatMessage && (
                                                 <motion.div
                                                     initial={{ opacity: 0, y: -10 }}

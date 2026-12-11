@@ -1,5 +1,7 @@
 'use client'
 
+import { protectedLinkFields } from '@/lib/protected-links'
+
 import { useEffect, useState, use } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -31,6 +33,7 @@ interface ProtectedLinkData {
 export default function ProtectedAnalyticsPage({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = use(params)
     const [loading, setLoading] = useState(true)
+    const [loadedAt] = useState(Date.now)
     const [link, setLink] = useState<ProtectedLinkData | null>(null)
     const [analytics, setAnalytics] = useState<AnalyticsEntry[]>([])
 
@@ -38,7 +41,7 @@ export default function ProtectedAnalyticsPage({ params }: { params: Promise<{ s
         async function fetchData() {
             const { data: linkData } = await supabase
                 .from('password_protected_links')
-                .select('*')
+                .select(protectedLinkFields)
                 .eq('slug', slug)
                 .single()
 
@@ -114,7 +117,7 @@ export default function ProtectedAnalyticsPage({ params }: { params: Promise<{ s
     // Calculate trends
     const last7Days = analytics.filter(a => {
         const date = new Date(a.clicked_at)
-        const diffDays = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24))
+        const diffDays = Math.floor((loadedAt - date.getTime()) / (1000 * 60 * 60 * 24))
         return diffDays < 7
     }).length
 

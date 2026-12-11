@@ -196,7 +196,7 @@ export default function SecurityPage() {
                                         </li>
                                         <li className="flex items-start gap-2">
                                             <CheckCircle className="h-5 w-5 text-purple-600 mt-0.5 flex-shrink-0" />
-                                            <span>We don't share your data with advertisers or brokers</span>
+                                            <span>We don&apos;t share your data with advertisers or brokers</span>
                                         </li>
                                         <li className="flex items-start gap-2">
                                             <CheckCircle className="h-5 w-5 text-purple-600 mt-0.5 flex-shrink-0" />
@@ -265,7 +265,7 @@ export default function SecurityPage() {
                                     <div className="p-5 rounded-lg bg-muted/50 border">
                                         <h4 className="font-semibold mb-2">Real-Time URL Screening</h4>
                                         <p className="text-sm text-muted-foreground">
-                                            Every link is checked before creation to ensure it's safe and compliant with our policies.
+                                            Every link is checked before creation to ensure it&apos;s safe and compliant with our policies.
                                         </p>
                                     </div>
                                     <div className="p-5 rounded-lg bg-muted/50 border">

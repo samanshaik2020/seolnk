@@ -2,6 +2,7 @@
 
 import { useState, Suspense } from 'react'
 import { supabase } from '@/lib/supabase'
+import { authRedirect } from '@/lib/auth-redirect'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,6 +21,7 @@ function LoginContent() {
     const router = useRouter()
     const searchParams = useSearchParams()
     const next = searchParams.get('next')
+    const visibleError = error || (searchParams.get('error') === 'auth_failed' ? 'Sign-in could not be completed. Please try again.' : null)
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -34,7 +36,7 @@ function LoginContent() {
 
             if (error) throw error
 
-            router.push(next || '/dashboard')
+            router.push(authRedirect(next))
             router.refresh()
         } catch (err: unknown) {
             if (err instanceof Error) {
@@ -217,9 +219,9 @@ function LoginContent() {
                                 />
                             </div>
 
-                            {error && (
+                            {visibleError && (
                                 <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md flex items-center gap-2">
-                                    <span className="font-semibold">Error:</span> {error}
+                                    <span className="font-semibold">Error:</span> {visibleError}
                                 </div>
                             )}
 

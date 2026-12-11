@@ -1,5 +1,7 @@
 'use client'
 
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
 import { useState, useEffect, Suspense } from 'react'
 import { motion } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -31,7 +33,7 @@ function RotatorContent() {
     })
 
     // URL Safety Check Hook for multiple URLs
-    const { isChecking: isCheckingUrls, hasUnsafeUrls, unsafeUrls, threats, checkUrls, reset: resetUrlCheck } = useMultipleUrlsSafety()
+    const { isChecking: isCheckingUrls, hasUnsafeUrls, unsafeUrls, screenedUrls, warning: urlWarning, checkUrls, reset: resetUrlCheck } = useMultipleUrlsSafety()
 
     useEffect(() => {
         const checkUser = async () => {
@@ -85,13 +87,12 @@ function RotatorContent() {
         const validUrls = rotatorData.urls.filter(u => u.trim() !== '')
 
         try {
-            await fetch('/api/rotator/create', {
+            await authenticatedFetch('/api/rotator/create', {
                 method: 'PUT',
                 body: JSON.stringify({
                     id: targetId,
                     title: rotatorData.title,
                     urls: validUrls,
-                    user_id: userId,
                     campaign_id: newCampaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
@@ -137,13 +138,12 @@ function RotatorContent() {
                 return
             }
 
-            const res = await fetch('/api/rotator/create', {
+            const res = await authenticatedFetch('/api/rotator/create', {
                 method: editId ? 'PUT' : 'POST',
                 body: JSON.stringify({
                     id: editId,
                     title: rotatorData.title,
                     urls: validUrls,
-                    user_id: user.id,
                     campaign_id: campaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
@@ -239,7 +239,7 @@ function RotatorContent() {
                                                                 className={`bg-background/50 pr-10 ${unsafeUrls.includes(url) ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
                                                                 required={index < 2}
                                                             />
-                                                            {url && !unsafeUrls.includes(url) && !isCheckingUrls && (
+                                                            {screenedUrls.includes(url) && !isCheckingUrls && (
                                                                 <div className="absolute right-3 top-1/2 -translate-y-1/2">
                                                                     <ShieldCheck className="h-4 w-4 text-green-500" />
                                                                 </div>
@@ -270,6 +270,7 @@ function RotatorContent() {
                                                     )}
                                                 </div>
                                             ))}
+                                            {urlWarning && <p role="status" className="text-sm text-muted-foreground">{urlWarning}</p>}
                                             {hasUnsafeUrls && (
                                                 <motion.div
                                                     initial={{ opacity: 0, y: -10 }}

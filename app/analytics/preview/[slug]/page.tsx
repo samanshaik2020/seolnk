@@ -31,6 +31,7 @@ interface CardData {
 export default function PreviewAnalyticsPage({ params }: { params: Promise<{ slug: string }> }) {
     const { slug } = use(params)
     const [loading, setLoading] = useState(true)
+    const [loadedAt] = useState(Date.now)
     const [card, setCard] = useState<CardData | null>(null)
     const [analytics, setAnalytics] = useState<AnalyticsEntry[]>([])
 
@@ -114,7 +115,7 @@ export default function PreviewAnalyticsPage({ params }: { params: Promise<{ slu
     // Calculate trends
     const last7Days = analytics.filter(a => {
         const date = new Date(a.created_at)
-        const diffDays = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24))
+        const diffDays = Math.floor((loadedAt - date.getTime()) / (1000 * 60 * 60 * 24))
         return diffDays < 7
     }).length
 

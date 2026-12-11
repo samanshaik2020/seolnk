@@ -165,9 +165,9 @@ export default function PrivacyPolicyPage() {
                             <p>To protect our users and maintain platform integrity, SEOLnk uses the <strong>Google Safe Browsing API</strong> to check URLs for potential threats before allowing them to be shortened or shared.</p>
 
                             <h3 className="text-xl font-semibold mt-6 mb-3">What We Check</h3>
-                            <p>When you submit a URL to create a link, we send that URL to Google's Safe Browsing service to check for:</p>
+                            <p>When you submit a URL to create a link, we send that URL to Google&apos;s Safe Browsing service to check for:</p>
                             <ul className="space-y-2">
-                                <li><strong>Malware:</strong> Sites that may install malicious software on visitors' devices</li>
+                                <li><strong>Malware:</strong> Sites that may install malicious software on visitors&apos; devices</li>
                                 <li><strong>Social Engineering:</strong> Phishing sites designed to steal personal information</li>
                                 <li><strong>Unwanted Software:</strong> Sites that may attempt to install unwanted programs</li>
                                 <li><strong>Potentially Harmful Applications:</strong> Sites hosting dangerous applications</li>
@@ -175,7 +175,7 @@ export default function PrivacyPolicyPage() {
 
                             <h3 className="text-xl font-semibold mt-6 mb-3">Data Shared with Google</h3>
                             <ul className="space-y-2">
-                                <li>Only the URL you submit is sent to Google's Safe Browsing API for checking</li>
+                                <li>Only the URL you submit is sent to Google&apos;s Safe Browsing API for checking</li>
                                 <li>We do not share your personal information, account details, or any other data with this service</li>
                                 <li>Google processes this data according to their <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Privacy Policy</a></li>
                             </ul>
@@ -264,7 +264,7 @@ export default function PrivacyPolicyPage() {
 
                         {/* Children's Privacy */}
                         <section className="mb-12">
-                            <h2 className="text-2xl font-bold mb-4">9. Children's Privacy</h2>
+                            <h2 className="text-2xl font-bold mb-4">9. Children&apos;s Privacy</h2>
 
                             <p>
                                 Our services are not intended for children under 13 years of age. We do not knowingly collect personal
@@ -279,7 +279,7 @@ export default function PrivacyPolicyPage() {
 
                             <p>
                                 We may update this Privacy Policy from time to time. We will notify you of any significant changes by
-                                posting the new policy on this page and updating the "Last Updated" date. Your continued use of our
+                                posting the new policy on this page and updating the &quot;Last Updated&quot; date. Your continued use of our
                                 services after changes constitutes acceptance of the updated policy.
                             </p>
                         </section>

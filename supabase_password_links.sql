@@ -13,10 +13,15 @@ create table password_protected_links (
 -- Enable RLS
 alter table password_protected_links enable row level security;
 
--- Allow public read access
-create policy "Public can view password_protected_links"
+-- Owners can manage their own links. Public redirects use the server verifier.
+create policy "Owners can view protected links"
   on password_protected_links for select
-  using ( true );
+  to authenticated
+  using ( auth.uid() = user_id );
+
+revoke select on public.password_protected_links from public, anon, authenticated;
+grant select (id, created_at, user_id, slug, title, original_url, is_active)
+  on public.password_protected_links to authenticated;
 
 -- Allow authenticated users to insert their own links
 create policy "Users can insert their own password_protected_links"
@@ -50,10 +55,10 @@ create table password_link_analytics (
 -- Enable RLS for analytics
 alter table password_link_analytics enable row level security;
 
-create policy "Public can view password_link_analytics"
+create policy "Owners can view protected link analytics"
   on password_link_analytics for select
-  using ( true );
-
-create policy "Public can insert password_link_analytics"
-  on password_link_analytics for insert
-  with check ( true );
+  to authenticated
+  using (exists (
+    select 1 from public.password_protected_links
+    where id = link_id and user_id = auth.uid()
+  ));

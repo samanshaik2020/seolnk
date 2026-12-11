@@ -35,6 +35,7 @@ interface AliasData {
 export default function AliasAnalyticsPage({ params }: { params: Promise<{ alias: string }> }) {
     const { alias } = use(params)
     const [loading, setLoading] = useState(true)
+    const [loadedAt] = useState(Date.now)
     const [aliasData, setAliasData] = useState<AliasData | null>(null)
     const [analytics, setAnalytics] = useState<AnalyticsEntry[]>([])
 
@@ -118,7 +119,7 @@ export default function AliasAnalyticsPage({ params }: { params: Promise<{ alias
     // Calculate trends
     const last7Days = analytics.filter(a => {
         const date = new Date(a.clicked_at)
-        const diffDays = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24))
+        const diffDays = Math.floor((loadedAt - date.getTime()) / (1000 * 60 * 60 * 24))
         return diffDays < 7
     }).length
 

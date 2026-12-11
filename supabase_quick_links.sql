@@ -16,10 +16,11 @@ create table quick_links (
 -- Enable RLS
 alter table quick_links enable row level security;
 
--- Allow public read for redirects
-create policy "Public can view quick_links"
+-- Quick links can contain private campaign notes.
+create policy "Owners can view quick links"
   on quick_links for select
-  using ( true );
+  to authenticated
+  using ( auth.uid() = user_id );
 
 -- Allow authenticated users to insert their own links
 create policy "Users can insert their own quick_links"

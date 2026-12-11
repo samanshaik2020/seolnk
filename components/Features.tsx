@@ -1,6 +1,6 @@
 'use client';
 
-import { Zap, Layout, Share2, BarChart, CheckCircle2, User } from 'lucide-react';
+import { Zap, Layout, BarChart, CheckCircle2, User } from 'lucide-react';
 import { motion, Variants } from 'framer-motion';
 
 const features = [

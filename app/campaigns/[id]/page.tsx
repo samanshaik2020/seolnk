@@ -1,12 +1,14 @@
 'use client'
 
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
 import { useState, useEffect, Suspense, use } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Loader2, ArrowLeft, FolderOpen, Link as LinkIcon, Copy, Check, Trash2, Edit, BarChart3, Repeat, Clock, Lock, Zap, ExternalLink, Plus, Move, Bookmark } from 'lucide-react'
+import { Loader2, ArrowLeft, FolderOpen, Link as LinkIcon, Copy, Check, Trash2, BarChart3, Repeat, Clock, Lock, Zap, ExternalLink, Plus, Move, Bookmark } from 'lucide-react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
@@ -114,18 +116,18 @@ function CampaignDetailContent({ params }: { params: Promise<{ id: string }> }) 
                 setCampaign(campaignData)
 
                 // Fetch all campaigns for move dialog
-                const campaignsRes = await fetch(`/api/campaigns?user_id=${user.id}`)
+                const campaignsRes = await authenticatedFetch(`/api/campaigns`)
                 const campaignsData = await campaignsRes.json()
                 if (campaignsData.campaigns) {
                     setCampaigns(campaignsData.campaigns)
                 }
 
                 // Fetch links in this campaign
-                const linksRes = await fetch(`/api/campaigns/links?campaign_id=${campaignId}&user_id=${user.id}`)
+                const linksRes = await authenticatedFetch(`/api/campaigns/links?campaign_id=${campaignId}`)
                 const linksData = await linksRes.json()
 
                 // Fetch quick links
-                const quickRes = await fetch(`/api/quick-links?campaign_id=${campaignId}&user_id=${user.id}`)
+                const quickRes = await authenticatedFetch(`/api/quick-links?campaign_id=${campaignId}`)
                 const quickData = await quickRes.json()
                 if (quickData.links) {
                     setQuickLinks(quickData.links)
@@ -220,7 +222,7 @@ function CampaignDetailContent({ params }: { params: Promise<{ id: string }> }) 
         if (!selectedLinkId || !selectedLinkType || !userId) return
 
         try {
-            await fetch('/api/campaigns/links', {
+            await authenticatedFetch('/api/campaigns/links', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -230,7 +232,6 @@ function CampaignDetailContent({ params }: { params: Promise<{ id: string }> }) 
                             selectedLinkType === 'expiring' ? 'expiring' :
                                 selectedLinkType === 'protected' ? 'protected' : 'aliases',
                     campaign_id: targetCampaignId || null,
-                    user_id: userId
                 })
             })
 
@@ -256,7 +257,7 @@ function CampaignDetailContent({ params }: { params: Promise<{ id: string }> }) 
         }
 
         try {
-            const res = await fetch('/api/quick-links', {
+            const res = await authenticatedFetch('/api/quick-links', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -264,7 +265,6 @@ function CampaignDetailContent({ params }: { params: Promise<{ id: string }> }) 
                     original_url: quickLinkForm.url,
                     campaign_id: campaignId,
                     create_short_link: quickLinkForm.createShortLink,
-                    user_id: userId
                 })
             })
             const data = await res.json()
@@ -283,7 +283,7 @@ function CampaignDetailContent({ params }: { params: Promise<{ id: string }> }) 
     const handleDeleteQuickLink = async () => {
         if (!deleteQuickLinkId || !userId) return
         try {
-            await fetch(`/api/quick-links?id=${deleteQuickLinkId}&user_id=${userId}`, {
+            await authenticatedFetch(`/api/quick-links?id=${deleteQuickLinkId}`, {
                 method: 'DELETE'
             })
             setQuickLinks(quickLinks.filter(l => l.id !== deleteQuickLinkId))

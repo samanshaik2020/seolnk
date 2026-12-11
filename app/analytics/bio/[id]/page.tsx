@@ -1,13 +1,12 @@
 'use client'
 
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
 import { useEffect, useState, use } from 'react'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import {
-    Loader2, ArrowLeft, Eye, MousePointerClick, TrendingUp,
-    Link as LinkIcon, ExternalLink, Calendar, Activity
-} from 'lucide-react'
+import { Loader2, ArrowLeft, Eye, MousePointerClick, TrendingUp, Link as LinkIcon, ExternalLink, Activity } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -57,7 +56,7 @@ export default function BioAnalyticsPage({ params }: { params: Promise<{ id: str
                     return
                 }
 
-                const res = await fetch(`/api/bio-analytics?bio_page_id=${id}&user_id=${user.id}&days=${days}`)
+                const res = await authenticatedFetch(`/api/bio-analytics?bio_page_id=${id}&days=${days}`)
                 if (!res.ok) {
                     throw new Error('Failed to load analytics')
                 }

@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { Lock, Shield, Key, Users, FileText, Award } from 'lucide-react';
+import { Lock, Shield, Key, Award } from 'lucide-react';
 import { BlogLayout } from '@/components/BlogLayout';
 import { BlogSection, FeatureCard, BestPractices, ExampleBox } from '@/components/BlogComponents';
 

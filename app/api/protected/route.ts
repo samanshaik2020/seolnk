@@ -1,25 +1,22 @@
-import { createClient } from '@supabase/supabase-js'
+import { requireApiUser, validateCampaign } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { nanoid } from 'nanoid'
-import crypto from 'crypto'
+import { hashLinkPassword, isLinkPassword } from '@/lib/link-password'
 import { checkUrlSafety, getThreatDescription } from '@/lib/safe-browsing'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
-
-// Simple hash function for password
-function hashPassword(password: string): string {
-    return crypto.createHash('sha256').update(password).digest('hex')
-}
 
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { title, original_url, password, user_id, campaign_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!original_url || !password || !user_id) {
+        const body = await request.json()
+        const { title, original_url, password, campaign_id } = body
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
+
+        if (!original_url || !password) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
         }
 
@@ -34,12 +31,12 @@ export async function POST(request: NextRequest) {
             }, { status: 400 })
         }
 
-        if (password.length < 4) {
-            return NextResponse.json({ error: 'Password must be at least 4 characters' }, { status: 400 })
+        if (!isLinkPassword(password)) {
+            return NextResponse.json({ error: 'Use a password between 4 and 256 characters' }, { status: 400 })
         }
 
         const slug = nanoid(8)
-        const password_hash = hashPassword(password)
+        const password_hash = await hashLinkPassword(password)
 
         const { data, error } = await supabase
             .from('password_protected_links')
@@ -52,7 +49,7 @@ export async function POST(request: NextRequest) {
                 is_active: true,
                 campaign_id: campaign_id || null
             })
-            .select()
+            .select('id, slug')
             .single()
 
         if (error) {
@@ -69,10 +66,17 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { id, title, original_url, password, user_id, campaign_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!id || !original_url || !user_id) {
+        const body = await request.json()
+        const { id, title, original_url, password, campaign_id } = body
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
+
+        if (!id || !original_url) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
         }
 
@@ -94,8 +98,11 @@ export async function PUT(request: NextRequest) {
         }
 
         // Only update password if provided
-        if (password && password.length >= 4) {
-            updateData.password_hash = hashPassword(password)
+        if (password !== undefined) {
+            if (!isLinkPassword(password)) {
+                return NextResponse.json({ error: 'Use a password between 4 and 256 characters' }, { status: 400 })
+            }
+            updateData.password_hash = await hashLinkPassword(password)
         }
 
         const { data, error } = await supabase
@@ -103,7 +110,7 @@ export async function PUT(request: NextRequest) {
             .update(updateData)
             .eq('id', id)
             .eq('user_id', user_id)
-            .select()
+            .select('id, slug')
             .single()
 
         if (error) {

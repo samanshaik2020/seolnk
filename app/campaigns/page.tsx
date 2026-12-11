@@ -1,12 +1,14 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
+import { useState, useEffect, useCallback, Suspense } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
-import { Loader2, Plus, FolderPlus, Edit, Trash2, X, Check, Sparkles, ArrowLeft, FolderOpen, Link as LinkIcon, BarChart3 } from 'lucide-react'
+import { Loader2, Plus, FolderPlus, Edit, Trash2, Check, ArrowLeft, FolderOpen, Link as LinkIcon } from 'lucide-react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
@@ -60,28 +62,10 @@ function CampaignsContent() {
         color: '#6366f1'
     })
 
-    useEffect(() => {
-        const checkUserAndFetch = async () => {
-            try {
-                const { data: { user }, error } = await supabase.auth.getUser()
-                if (error || !user) {
-                    router.push('/login')
-                    return
-                }
-                setUserId(user.id)
-                fetchCampaigns(user.id)
-            } catch (err) {
-                console.error('Auth error:', err)
-                router.push('/login')
-            }
-        }
-        checkUserAndFetch()
-    }, [router])
-
-    const fetchCampaigns = async (uid: string) => {
+    const fetchCampaigns = useCallback(async () => {
         setLoading(true)
         try {
-            const res = await fetch(`/api/campaigns?user_id=${uid}`)
+            const res = await authenticatedFetch('/api/campaigns')
             const data = await res.json()
             if (data.campaigns) {
                 setCampaigns(data.campaigns)
@@ -91,20 +75,38 @@ function CampaignsContent() {
         } finally {
             setLoading(false)
         }
-    }
+    }, [])
+
+    useEffect(() => {
+        const checkUserAndFetch = async () => {
+            try {
+                const { data: { user }, error } = await supabase.auth.getUser()
+                if (error || !user) {
+                    router.push('/login')
+                    return
+                }
+                setUserId(user.id)
+                await fetchCampaigns()
+            } catch (err) {
+                console.error('Auth error:', err)
+                router.push('/login')
+            }
+        }
+        checkUserAndFetch()
+    }, [router, fetchCampaigns])
+
 
     const handleCreate = async () => {
         if (!formData.name || !userId) return
         setSaving(true)
         try {
-            const res = await fetch('/api/campaigns', {
+            const res = await authenticatedFetch('/api/campaigns', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name: formData.name,
                     description: formData.description,
                     color: formData.color,
-                    user_id: userId
                 })
             })
             const data = await res.json()
@@ -124,7 +126,7 @@ function CampaignsContent() {
         if (!editingCampaign || !userId) return
         setSaving(true)
         try {
-            const res = await fetch('/api/campaigns', {
+            const res = await authenticatedFetch('/api/campaigns', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -132,7 +134,6 @@ function CampaignsContent() {
                     name: formData.name,
                     description: formData.description,
                     color: formData.color,
-                    user_id: userId
                 })
             })
             const data = await res.json()
@@ -155,7 +156,7 @@ function CampaignsContent() {
     const handleDelete = async () => {
         if (!deleteId || !userId) return
         try {
-            await fetch(`/api/campaigns?id=${deleteId}&user_id=${userId}`, {
+            await authenticatedFetch(`/api/campaigns?id=${deleteId}`, {
                 method: 'DELETE'
             })
             setCampaigns(campaigns.filter(c => c.id !== deleteId))

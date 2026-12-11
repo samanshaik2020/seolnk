@@ -1,172 +1,60 @@
 import { NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
 import { nanoid } from 'nanoid'
+import { requireApiUser, validateCampaign } from '@/lib/api-auth'
 import { checkMultipleUrlsSafety, getThreatDescription } from '@/lib/safe-browsing'
 
-export async function POST(request: Request) {
+async function save(request: Request, editing: boolean) {
     try {
-        const body = await request.json()
-        const { title, urls, user_id, campaign_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db, user } = auth
+        const { id, title, urls, campaign_id } = await request.json()
 
-        if (!urls || !Array.isArray(urls) || urls.length === 0) {
-            return NextResponse.json(
-                { error: 'At least one URL is required' },
-                { status: 400 }
-            )
+        if (editing && typeof id !== 'string') {
+            return NextResponse.json({ error: 'Rotator ID is required' }, { status: 400 })
         }
 
-        // Check all URLs for safety before proceeding
-        const safetyCheck = await checkMultipleUrlsSafety(urls)
-        if (!safetyCheck.allSafe) {
-            const firstThreat = safetyCheck.threats[0]
+        if (!Array.isArray(urls) || urls.length === 0 || urls.length > 50) {
+            return NextResponse.json({ error: 'Enter between 1 and 50 URLs' }, { status: 400 })
+        }
+
+        const campaignError = await validateCampaign(db, campaign_id, user.id)
+        if (campaignError) return campaignError
+
+        const safety = await checkMultipleUrlsSafety(urls)
+        if (!safety.allSafe) {
             return NextResponse.json({
-                error: 'Unsafe URL(s) detected',
-                message: getThreatDescription(firstThreat?.threatType || 'UNKNOWN'),
-                unsafeUrls: safetyCheck.unsafeUrls,
-                threats: safetyCheck.threats
+                error: getThreatDescription(safety.threats[0].threatType),
+                unsafeUrls: safety.unsafeUrls,
+                threats: safety.threats,
             }, { status: 400 })
         }
 
-        const slug = nanoid(6)
+        const { data, error } = await db.rpc('save_rotator', {
+            p_id: editing ? id : null,
+            p_slug: editing ? null : nanoid(6),
+            p_title: typeof title === 'string' && title.trim() ? title.trim() : 'Untitled Rotator',
+            p_campaign_id: campaign_id || null,
+            p_urls: urls,
+        }).maybeSingle().overrideTypes<{ id: string; slug: string }, { merge: false }>()
 
-        // 1. Create the rotator entry
-        const { data: rotator, error: rotatorError } = await supabase
-            .from('rotators')
-            .insert({
-                slug,
-                title: title || 'Untitled Rotator',
-                user_id: user_id || null,
-                campaign_id: campaign_id || null,
-            })
-            .select()
-            .single()
-
-        if (rotatorError) {
-            console.error('Error creating rotator:', rotatorError)
-            return NextResponse.json(
-                { error: 'Failed to create rotator' },
-                { status: 500 }
-            )
+        if (error) {
+            console.error('Rotator could not be saved:', error)
+            return NextResponse.json({ error: 'Could not save rotator' }, { status: 500 })
         }
+        if (!data) return NextResponse.json({ error: 'Rotator not found' }, { status: 404 })
 
-        // 2. Create the URL entries
-        const urlEntries = urls.map((url: string) => ({
-            rotator_id: rotator.id,
-            url,
-        }))
-
-        const { error: urlsError } = await supabase
-            .from('rotator_urls')
-            .insert(urlEntries)
-
-        if (urlsError) {
-            console.error('Error adding URLs:', urlsError)
-            // Ideally we should rollback here, but for simplicity we'll just error out
-            // In a real app, we might want to delete the rotator we just created
-            await supabase.from('rotators').delete().eq('id', rotator.id)
-
-            return NextResponse.json(
-                { error: 'Failed to add URLs' },
-                { status: 500 }
-            )
-        }
-
-        return NextResponse.json({ slug, rotator })
+        return NextResponse.json({ slug: data.slug, rotator: data })
     } catch (error) {
-        console.error('Error in rotator creation:', error)
-        return NextResponse.json(
-            { error: 'Internal Server Error' },
-            { status: 500 }
-        )
+        console.error('Rotator request failed:', error)
+        return NextResponse.json({ error: 'Could not save rotator' }, { status: 500 })
     }
 }
 
-export async function PUT(request: Request) {
-    try {
-        const body = await request.json()
-        const { id, title, urls, user_id, campaign_id } = body
+export function POST(request: Request) {
+    return save(request, false)
+}
 
-        if (!id) {
-            return NextResponse.json({ error: 'ID is required' }, { status: 400 })
-        }
-
-        if (!urls || !Array.isArray(urls) || urls.length === 0) {
-            return NextResponse.json(
-                { error: 'At least one URL is required' },
-                { status: 400 }
-            )
-        }
-
-        // Check all URLs for safety before proceeding
-        const safetyCheck = await checkMultipleUrlsSafety(urls)
-        if (!safetyCheck.allSafe) {
-            const firstThreat = safetyCheck.threats[0]
-            return NextResponse.json({
-                error: 'Unsafe URL(s) detected',
-                message: getThreatDescription(firstThreat?.threatType || 'UNKNOWN'),
-                unsafeUrls: safetyCheck.unsafeUrls,
-                threats: safetyCheck.threats
-            }, { status: 400 })
-        }
-
-        // 1. Update the rotator entry
-        const { data: rotator, error: rotatorError } = await supabase
-            .from('rotators')
-            .update({
-                title: title || 'Untitled Rotator',
-                campaign_id: campaign_id || null,
-            })
-            .eq('id', id)
-            .eq('user_id', user_id)
-            .select()
-            .single()
-
-        if (rotatorError) {
-            console.error('Error updating rotator:', rotatorError)
-            return NextResponse.json(
-                { error: 'Failed to update rotator' },
-                { status: 500 }
-            )
-        }
-
-        // 2. Delete existing URLs
-        const { error: deleteError } = await supabase
-            .from('rotator_urls')
-            .delete()
-            .eq('rotator_id', id)
-
-        if (deleteError) {
-            console.error('Error deleting old URLs:', deleteError)
-            return NextResponse.json(
-                { error: 'Failed to update URLs' },
-                { status: 500 }
-            )
-        }
-
-        // 3. Create new URL entries
-        const urlEntries = urls.map((url: string) => ({
-            rotator_id: id,
-            url,
-        }))
-
-        const { error: urlsError } = await supabase
-            .from('rotator_urls')
-            .insert(urlEntries)
-
-        if (urlsError) {
-            console.error('Error adding URLs:', urlsError)
-            return NextResponse.json(
-                { error: 'Failed to add URLs' },
-                { status: 500 }
-            )
-        }
-
-        return NextResponse.json({ slug: rotator.slug, rotator })
-    } catch (error) {
-        console.error('Error in rotator update:', error)
-        return NextResponse.json(
-            { error: 'Internal Server Error' },
-            { status: 500 }
-        )
-    }
+export function PUT(request: Request) {
+    return save(request, true)
 }

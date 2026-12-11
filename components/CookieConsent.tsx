@@ -2,58 +2,32 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Cookie, X } from 'lucide-react';
+import { Cookie } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useCookieConsent } from '@/hooks/useCookieConsent';
 
 export function CookieConsent() {
     const [showBanner, setShowBanner] = useState(false);
     const [isVisible, setIsVisible] = useState(false);
 
+    const { isLoading, isPending, acceptCookies, rejectCookies } = useCookieConsent();
+
     useEffect(() => {
-        // Check if user has already made a choice
-        const consent = localStorage.getItem('cookie-consent');
-
-        if (!consent) {
-            // Delay showing banner slightly for better UX
-            setTimeout(() => {
-                setShowBanner(true);
-                setTimeout(() => setIsVisible(true), 100);
-            }, 1000);
-        }
-    }, []);
-
-    const handleAccept = () => {
-        localStorage.setItem('cookie-consent', 'accepted');
-        localStorage.setItem('cookie-consent-date', new Date().toISOString());
-        closeBanner();
-
-        // Enable analytics here if needed
-        if (typeof window !== 'undefined' && (window as any).gtag) {
-            (window as any).gtag('consent', 'update', {
-                analytics_storage: 'granted',
-            });
-        }
-    };
-
-    const handleReject = () => {
-        localStorage.setItem('cookie-consent', 'rejected');
-        localStorage.setItem('cookie-consent-date', new Date().toISOString());
-        closeBanner();
-
-        // Disable analytics
-        if (typeof window !== 'undefined' && (window as any).gtag) {
-            (window as any).gtag('consent', 'update', {
-                analytics_storage: 'denied',
-            });
-        }
-    };
+        if (isLoading || !isPending) return;
+        const showTimer = setTimeout(() => setShowBanner(true), 1000);
+        const animationTimer = setTimeout(() => setIsVisible(true), 1100);
+        return () => {
+            clearTimeout(showTimer);
+            clearTimeout(animationTimer);
+        };
+    }, [isLoading, isPending]);
 
     const closeBanner = () => {
         setIsVisible(false);
         setTimeout(() => setShowBanner(false), 300);
     };
 
-    if (!showBanner) return null;
+    if (!showBanner || !isPending) return null;
 
     return (
         <div
@@ -74,7 +48,7 @@ export function CookieConsent() {
                                 </h3>
                                 <p className="text-xs sm:text-sm text-muted-foreground">
                                     We use cookies to enhance your experience, analyze site traffic, and provide personalized content.
-                                    By clicking "Accept All", you consent to our use of cookies.
+                                    By clicking &quot;Accept All&quot;, you consent to our use of cookies.
                                     {' '}
                                     <Link href="/privacy" className="text-primary hover:underline font-medium">
                                         Learn more
@@ -88,14 +62,14 @@ export function CookieConsent() {
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={handleReject}
+                                onClick={() => { rejectCookies(); closeBanner(); }}
                                 className="flex-1 sm:flex-none"
                             >
                                 Reject Non-Essential
                             </Button>
                             <Button
                                 size="sm"
-                                onClick={handleAccept}
+                                onClick={() => { acceptCookies(); closeBanner(); }}
                                 className="flex-1 sm:flex-none"
                             >
                                 Accept All

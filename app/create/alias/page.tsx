@@ -1,5 +1,7 @@
 'use client'
 
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
 import { useState, useEffect, Suspense, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -37,7 +39,7 @@ function AliasContent() {
     })
 
     // URL Safety Check Hook
-    const { isChecking: isCheckingUrl, isUnsafe, threatMessage, checkUrl, reset: resetUrlCheck } = useUrlSafety()
+    const { isChecking: isCheckingUrl, isUnsafe, screenedUrl, warning: urlWarning, threatMessage, checkUrl, reset: resetUrlCheck } = useUrlSafety()
 
     useEffect(() => {
         const checkUser = async () => {
@@ -121,7 +123,7 @@ function AliasContent() {
         setAvailability({ available: null })
     }
 
-    const useSuggestion = (suggestion: string) => {
+    const applySuggestion = (suggestion: string) => {
         setFormData(prev => ({ ...prev, alias: suggestion }))
         checkAvailability(suggestion)
     }
@@ -132,14 +134,13 @@ function AliasContent() {
         if (!targetId || !userId) return
 
         try {
-            await fetch('/api/alias', {
+            await authenticatedFetch('/api/alias', {
                 method: 'PUT',
                 body: JSON.stringify({
                     id: targetId,
                     title: formData.title,
                     original_url: formData.originalUrl,
                     alias: formData.alias,
-                    user_id: userId,
                     campaign_id: newCampaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
@@ -183,14 +184,13 @@ function AliasContent() {
                 return
             }
 
-            const res = await fetch('/api/alias', {
+            const res = await authenticatedFetch('/api/alias', {
                 method: editId ? 'PUT' : 'POST',
                 body: JSON.stringify({
                     id: editId,
                     title: formData.title,
                     original_url: formData.originalUrl,
                     alias: formData.alias,
-                    user_id: user.id,
                     campaign_id: campaignId
                 }),
                 headers: { 'Content-Type': 'application/json' },
@@ -319,7 +319,7 @@ function AliasContent() {
                                                                 variant="outline"
                                                                 size="sm"
                                                                 className="text-xs"
-                                                                onClick={() => useSuggestion(suggestion)}
+                                                                onClick={() => applySuggestion(suggestion)}
                                                             >
                                                                 {suggestion}
                                                             </Button>
@@ -362,7 +362,7 @@ function AliasContent() {
                                                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                                                     </div>
                                                 )}
-                                                {!isCheckingUrl && formData.originalUrl && !isUnsafe && (
+                                                {!isCheckingUrl && screenedUrl === formData.originalUrl && !isUnsafe && (
                                                     <div className="absolute right-3 top-1/2 -translate-y-1/2">
                                                         <ShieldCheck className="h-4 w-4 text-green-500" />
                                                     </div>
@@ -373,6 +373,7 @@ function AliasContent() {
                                                     </div>
                                                 )}
                                             </div>
+                                            {urlWarning && <p role="status" className="text-sm text-muted-foreground">{urlWarning}</p>}
                                             {isUnsafe && threatMessage && (
                                                 <motion.div
                                                     initial={{ opacity: 0, y: -10 }}

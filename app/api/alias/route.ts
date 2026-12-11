@@ -1,19 +1,22 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { requireApiUser, validateCampaign } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { validateAlias, normalizeAlias, generateSuggestions } from '@/lib/alias-validation'
 import { checkUrlSafety, getThreatDescription } from '@/lib/safe-browsing'
 
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
-
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { title, original_url, alias, user_id, campaign_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!original_url || !alias || !user_id) {
+        const body = await request.json()
+        const { title, original_url, alias, campaign_id } = body
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
+
+        if (!original_url || !alias) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
         }
 
@@ -93,10 +96,17 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { id, title, original_url, alias, user_id, campaign_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!id || !original_url || !user_id) {
+        const body = await request.json()
+        const { id, title, original_url, alias, campaign_id } = body
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
+
+        if (!id || !original_url) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
         }
 

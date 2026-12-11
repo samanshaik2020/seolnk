@@ -1,12 +1,7 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { redirect } from 'next/navigation'
 import { Clock, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 export default async function ExpiringRedirectPage({
     params,

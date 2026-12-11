@@ -1,6 +1,5 @@
 'use client';
 
-import { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, Mail, MessageSquare, Send, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,20 +14,28 @@ export default function ContactPage() {
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
+    const [submitError, setSubmitError] = useState('');
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
-
-        // Simulate API call
-        setTimeout(() => {
-            setIsSubmitting(false);
+        setIsSubmitted(false);
+        setSubmitError('');
+        try {
+            const response = await fetch('/api/contact', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formData),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
             setIsSubmitted(true);
             setFormData({ name: '', email: '', subject: '', message: '' });
-
-            // Reset success message after 5 seconds
-            setTimeout(() => setIsSubmitted(false), 5000);
-        }, 1500);
+        } catch (error) {
+            setSubmitError(error instanceof Error ? error.message : 'Please try again or email support.');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -71,7 +78,7 @@ export default function ContactPage() {
                         </h1>
 
                         <p className="text-lg sm:text-xl text-white/90 mb-4 max-w-2xl mx-auto">
-                            Have questions? We'd love to hear from you. Send us a message and we'll respond as soon as possible.
+                            Have questions? We&apos;d love to hear from you. Send us a message and we&apos;ll respond as soon as possible.
                         </p>
                     </div>
                 </div>
@@ -98,8 +105,8 @@ export default function ContactPage() {
                                 <div>
                                     <h2 className="text-3xl font-bold mb-6">Contact Information</h2>
                                     <p className="text-muted-foreground text-lg">
-                                        We're here to help! Whether you have questions about our service, need technical support,
-                                        or want to provide feedback, we'd love to hear from you.
+                                        We&apos;re here to help! Whether you have questions about our service, need technical support,
+                                        or want to provide feedback, we&apos;d love to hear from you.
                                     </p>
                                 </div>
 
@@ -164,12 +171,13 @@ export default function ContactPage() {
                                     <div className="mb-6 p-4 rounded-lg bg-green-500/10 border border-green-500/20 flex items-start gap-3">
                                         <CheckCircle2 className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
                                         <div>
-                                            <p className="font-semibold text-green-600">Message sent successfully!</p>
-                                            <p className="text-sm text-muted-foreground mt-1">We'll get back to you soon.</p>
+                                            <p className="font-semibold text-green-600" role="status">We received your message.</p>
+                                            <p className="text-sm text-muted-foreground mt-1">We&apos;ll get back to you soon.</p>
                                         </div>
                                     </div>
                                 )}
 
+                                {submitError && <p role="alert" className="mb-4 text-sm text-destructive">{submitError}</p>}
                                 <form onSubmit={handleSubmit} className="space-y-5">
                                     {/* Name */}
                                     <div>

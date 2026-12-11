@@ -158,7 +158,7 @@ export default function AnalyticsPage() {
                                 <div>
                                     <h3 className="text-xl font-bold mb-2">Know Your Audience</h3>
                                     <p className="text-muted-foreground">
-                                        Understand who's clicking your links, where they're from, and what devices they use.
+                                        Understand who&apos;s clicking your links, where they&apos;re from, and what devices they use.
                                         Create better content tailored to your audience.
                                     </p>
                                 </div>
@@ -171,7 +171,7 @@ export default function AnalyticsPage() {
                                 <div>
                                     <h3 className="text-xl font-bold mb-2">Optimize Performance</h3>
                                     <p className="text-muted-foreground">
-                                        Identify what's working and what's not. Use data to improve your marketing campaigns
+                                        Identify what&apos;s working and what&apos;s not. Use data to improve your marketing campaigns
                                         and increase conversions.
                                     </p>
                                 </div>

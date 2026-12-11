@@ -1,10 +1,5 @@
-import { createClient } from '@supabase/supabase-js'
+import { requireApiUser } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 // Color options for campaigns
 const CAMPAIGN_COLORS = [
@@ -21,12 +16,9 @@ const CAMPAIGN_COLORS = [
 // GET - List all campaigns for a user
 export async function GET(request: NextRequest) {
     try {
-        const { searchParams } = new URL(request.url)
-        const userId = searchParams.get('user_id')
-
-        if (!userId) {
-            return NextResponse.json({ error: 'User ID required' }, { status: 400 })
-        }
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: userId } } = auth
 
         const { data: campaigns, error } = await supabase
             .from('campaigns')
@@ -67,11 +59,15 @@ export async function GET(request: NextRequest) {
 // POST - Create a new campaign
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { name, description, color, user_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!name || !user_id) {
-            return NextResponse.json({ error: 'Name and user_id are required' }, { status: 400 })
+        const body = await request.json()
+        const { name, description, color } = body
+
+        if (!name) {
+            return NextResponse.json({ error: 'Name are required' }, { status: 400 })
         }
 
         const { data, error } = await supabase
@@ -101,11 +97,15 @@ export async function POST(request: NextRequest) {
 // PUT - Update a campaign
 export async function PUT(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { id, name, description, color, user_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!id || !user_id) {
-            return NextResponse.json({ error: 'Campaign ID and user_id are required' }, { status: 400 })
+        const body = await request.json()
+        const { id, name, description, color } = body
+
+        if (!id) {
+            return NextResponse.json({ error: 'Campaign ID are required' }, { status: 400 })
         }
 
         const updateData: Record<string, unknown> = {
@@ -139,34 +139,34 @@ export async function PUT(request: NextRequest) {
 // DELETE - Delete a campaign
 export async function DELETE(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: userId } } = auth
+
         const { searchParams } = new URL(request.url)
         const id = searchParams.get('id')
-        const userId = searchParams.get('user_id')
 
-        if (!id || !userId) {
-            return NextResponse.json({ error: 'Campaign ID and user_id are required' }, { status: 400 })
+        if (!id) {
+            return NextResponse.json({ error: 'Campaign ID are required' }, { status: 400 })
         }
 
-        // Remove campaign_id from all links first (set to null)
-        await Promise.all([
-            supabase.from('cards').update({ campaign_id: null }).eq('campaign_id', id),
-            supabase.from('rotators').update({ campaign_id: null }).eq('campaign_id', id),
-            supabase.from('expiring_links').update({ campaign_id: null }).eq('campaign_id', id),
-            supabase.from('password_protected_links').update({ campaign_id: null }).eq('campaign_id', id),
-            supabase.from('custom_aliases').update({ campaign_id: null }).eq('campaign_id', id),
-        ])
-
-        const { error } = await supabase
+        // Foreign keys clear campaign_id within the same transaction.
+        const { data, error } = await supabase
             .from('campaigns')
             .delete()
             .eq('id', id)
             .eq('user_id', userId)
+            .select('id')
+            .maybeSingle()
 
         if (error) {
             console.error('Supabase error:', error)
             return NextResponse.json({ error: error.message }, { status: 500 })
         }
 
+        if (!data) {
+            return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
+        }
         return NextResponse.json({ success: true })
     } catch (error) {
         console.error('API error:', error)

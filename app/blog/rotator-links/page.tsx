@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { Repeat, TestTube, BarChart, Shuffle, TrendingUp } from 'lucide-react';
+import { Repeat, TestTube, Shuffle, TrendingUp } from 'lucide-react';
 import { BlogLayout } from '@/components/BlogLayout';
 import { BlogSection, FeatureCard, BestPractices, ExampleBox } from '@/components/BlogComponents';
 

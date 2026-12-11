@@ -1,16 +1,13 @@
 'use client'
 
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+
 import { useEffect, useState, useCallback, Suspense } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
-import {
-    Loader2, Plus, Trash2, GripVertical, Save, Eye, ArrowLeft,
-    User, Link as LinkIcon, Palette, Settings, ExternalLink,
-    ChevronDown, ChevronUp, Image as ImageIcon, Calendar,
-    Lock, ShieldAlert, Clock, CheckCircle2
-} from 'lucide-react'
+import { Loader2, Plus, Trash2, GripVertical, Save, Eye, ArrowLeft, User, Link as LinkIcon, Palette, Settings, ChevronDown, ChevronUp, Calendar, Lock, ShieldAlert, Clock, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -33,7 +30,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
-import AuthButton from '@/components/AuthButton'
 
 interface BioLink {
     id?: string
@@ -153,13 +149,11 @@ const emojiCategories = [
     },
 ]
 
-// Flatten for backward compatibility
-const emojiIcons = emojiCategories.flatMap(cat => cat.emojis)
-
 function CreateBioContent() {
     const router = useRouter()
     const searchParams = useSearchParams()
     const editId = searchParams.get('edit')
+    const [savedPageId, setSavedPageId] = useState<string | null>(null)
 
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
@@ -219,7 +213,7 @@ function CreateBioContent() {
 
                 if (editId) {
                     // Load existing bio page
-                    const res = await fetch(`/api/bio-pages?id=${editId}`)
+                    const res = await authenticatedFetch(`/api/bio-pages?id=${editId}`)
                     if (res.ok) {
                         const { bioPage: existingPage } = await res.json()
                         if (existingPage) {
@@ -245,7 +239,7 @@ function CreateBioContent() {
                                 end_date: l.end_date || '',
                                 sensitive_content: l.sensitive_content || false,
                                 password: '',
-                                has_password: !!l.password_hash,
+                                has_password: !!l.has_password,
                                 type: l.type || 'link',
                             })))
                             setUsernameAvailable(true)
@@ -321,14 +315,14 @@ function CreateBioContent() {
             const cleanedSocialLinks = Object.fromEntries(
                 Object.entries(bioPage.social_links || {}).filter(([, v]) => v && v.trim())
             )
-            const pageRes = await fetch('/api/bio-pages', {
-                method: editId ? 'PUT' : 'POST',
+            const pageId = editId || savedPageId
+            const pageRes = await authenticatedFetch('/api/bio-pages', {
+                method: pageId ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     ...bioPage,
                     social_links: cleanedSocialLinks,
-                    id: editId,
-                    user_id: userId,
+                    id: pageId,
                 }),
             })
 
@@ -339,43 +333,24 @@ function CreateBioContent() {
 
             const { bioPage: savedPage } = await pageRes.json()
 
-            // Save links
-            if (editId) {
-                // Update existing links
-                for (const link of links) {
-                    if (link.isDeleted && link.id) {
-                        await fetch(`/api/bio-links?id=${link.id}`, { method: 'DELETE' })
-                    } else if (link.isNew) {
-                        await fetch('/api/bio-links', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                ...link,
-                                bio_page_id: savedPage.id,
-                            }),
-                        })
-                    } else if (link.id) {
-                        await fetch('/api/bio-links', {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(link),
-                        })
-                    }
-                }
-            } else {
-                // Create all new links
-                for (const link of links) {
-                    if (!link.isDeleted) {
-                        await fetch('/api/bio-links', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                ...link,
-                                bio_page_id: savedPage.id,
-                            }),
-                        })
-                    }
-                }
+            setSavedPageId(savedPage.id)
+            for (const link of links) {
+                if (link.isDeleted && !link.id) continue
+                const response = link.isDeleted
+                    ? await authenticatedFetch(`/api/bio-links?id=${link.id}`, { method: 'DELETE' })
+                    : await authenticatedFetch('/api/bio-links', {
+                        method: link.id ? 'PUT' : 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...link, bio_page_id: savedPage.id }),
+                    })
+                const result = await response.json()
+                if (!response.ok) throw new Error(result.error || 'Failed to save a bio link')
+                setLinks(current => link.isDeleted
+                    ? current.filter(entry => entry !== link)
+                    : current.map(entry => entry === link ? {
+                        ...entry, id: result.link.id, isNew: false,
+                        has_password: result.link.has_password, password: '',
+                    } : entry))
             }
 
             router.push('/bio-links')

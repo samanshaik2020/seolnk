@@ -1,33 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Cookie, Shield, BarChart3, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useCookieConsent } from '@/hooks/useCookieConsent';
 
 export default function CookieSettingsPage() {
-    const [consent, setConsent] = useState<'accepted' | 'rejected' | null>(null);
+    const { consentStatus: consent, acceptCookies, rejectCookies } = useCookieConsent();
     const [showSuccess, setShowSuccess] = useState(false);
 
-    useEffect(() => {
-        const storedConsent = localStorage.getItem('cookie-consent');
-        if (storedConsent === 'accepted' || storedConsent === 'rejected') {
-            setConsent(storedConsent);
-        }
-    }, []);
-
-    const handleAcceptAll = () => {
-        localStorage.setItem('cookie-consent', 'accepted');
-        localStorage.setItem('cookie-consent-date', new Date().toISOString());
-        setConsent('accepted');
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 3000);
-    };
-
-    const handleRejectAll = () => {
-        localStorage.setItem('cookie-consent', 'rejected');
-        localStorage.setItem('cookie-consent-date', new Date().toISOString());
-        setConsent('rejected');
+    const confirm = (updateConsent: () => void) => {
+        updateConsent();
         setShowSuccess(true);
         setTimeout(() => setShowSuccess(false), 3000);
     };
@@ -107,7 +91,7 @@ export default function CookieSettingsPage() {
                                 {consent === 'rejected' && (
                                     <span className="text-orange-600 font-semibold">Only essential cookies enabled</span>
                                 )}
-                                {consent === null && (
+                                {consent === 'pending' && (
                                     <span className="text-muted-foreground">No preference set</span>
                                 )}
                             </p>
@@ -176,7 +160,7 @@ export default function CookieSettingsPage() {
                         <div className="flex flex-col sm:flex-row gap-4">
                             <Button
                                 size="lg"
-                                onClick={handleAcceptAll}
+                                onClick={() => confirm(acceptCookies)}
                                 className="flex-1"
                             >
                                 Accept All Cookies
@@ -184,7 +168,7 @@ export default function CookieSettingsPage() {
                             <Button
                                 variant="outline"
                                 size="lg"
-                                onClick={handleRejectAll}
+                                onClick={() => confirm(rejectCookies)}
                                 className="flex-1"
                             >
                                 Essential Only

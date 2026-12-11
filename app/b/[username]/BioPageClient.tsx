@@ -1,14 +1,17 @@
 'use client'
 
+import Link from 'next/link'
+
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { Loader2, ExternalLink, Link as LinkIcon, Share2, User, ShieldAlert, Lock, Clock, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { getBioLinkDestination } from '@/lib/bio-link-destination'
 
 interface BioLink {
     id: string
     title: string
-    url: string
+    url: string | null
     icon: string | null
     icon_type: string
     thumbnail_url: string | null
@@ -20,7 +23,7 @@ interface BioLink {
     start_date: string | null
     end_date: string | null
     sensitive_content: boolean
-    password_hash: string | null
+    has_password: boolean
     type: string
 }
 
@@ -359,6 +362,8 @@ export default function BioPageClient({ username }: { username: string }) {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [copied, setCopied] = useState(false)
+    const [userAgent, setUserAgent] = useState('')
+    const [webFallbackLinkId, setWebFallbackLinkId] = useState<string | null>(null)
 
     const [sensitiveGatePassed, setSensitiveGatePassed] = useState(false)
     const [sensitiveConfirmLink, setSensitiveConfirmLink] = useState<BioLink | null>(null)
@@ -366,7 +371,7 @@ export default function BioPageClient({ username }: { username: string }) {
     const [passwordInput, setPasswordInput] = useState('')
     const [passwordError, setPasswordError] = useState<string | null>(null)
     const [passwordVerifying, setPasswordVerifying] = useState(false)
-    const [unlockedLinks, setUnlockedLinks] = useState<Set<string>>(new Set())
+    const [unlockedLinks, setUnlockedLinks] = useState<Record<string, string>>({})
 
     useEffect(() => {
         const fetchBioPage = async () => {
@@ -377,6 +382,7 @@ export default function BioPageClient({ username }: { username: string }) {
                     throw new Error(data.error || 'Bio page not found')
                 }
                 const { bioPage } = await res.json()
+                setUserAgent(navigator.userAgent)
                 setBioPage(bioPage)
 
                 fetch('/api/bio-analytics', {
@@ -398,48 +404,36 @@ export default function BioPageClient({ username }: { username: string }) {
         fetchBioPage()
     }, [username])
 
-    const handleLinkClick = async (link: BioLink) => {
-        if (link.sensitive_content && !sensitiveGatePassed) {
-            setSensitiveConfirmLink(link)
-            return
-        }
-        if (link.password_hash && !unlockedLinks.has(link.id)) {
-            setPasswordPromptLink(link)
-            setPasswordInput('')
-            setPasswordError(null)
-            return
-        }
-        try {
-            await fetch('/api/bio-analytics', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ type: 'link_click', link_id: link.id, bio_page_id: bioPage?.id, referrer: document.referrer, user_agent: navigator.userAgent })
-            })
-        } catch (err) { console.error('Failed to track click:', err) }
-        window.open(link.url, '_blank', 'noopener,noreferrer')
+    const destinationFor = (link: BioLink) => getBioLinkDestination(
+        link.has_password ? unlockedLinks[link.id] : link.url, userAgent
+    )
+    const sensitiveDestination = sensitiveConfirmLink && destinationFor(sensitiveConfirmLink)
+    const unlockedDestination = passwordPromptLink && destinationFor(passwordPromptLink)
+
+    const openPasswordPrompt = (link: BioLink) => {
+        setPasswordPromptLink(link)
+        setPasswordInput('')
+        setPasswordError(null)
     }
 
-    const handleSensitiveConfirm = (link: BioLink) => {
-        setSensitiveConfirmLink(null)
-        if (link.password_hash && !unlockedLinks.has(link.id)) {
-            setPasswordPromptLink(link); setPasswordInput(''); setPasswordError(null); return
-        }
-        handleLinkClickDirect(link)
-    }
-
-    const handleLinkClickDirect = async (link: BioLink) => {
-        try {
-            await fetch('/api/bio-analytics', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ type: 'link_click', link_id: link.id, bio_page_id: bioPage?.id, referrer: document.referrer, user_agent: navigator.userAgent })
-            })
-        } catch (err) { console.error('Failed to track click:', err) }
-        window.open(link.url, '_blank', 'noopener,noreferrer')
+    const trackLinkClick = (link: BioLink, showWebFallback: boolean) => {
+        setWebFallbackLinkId(showWebFallback ? link.id : null)
+        void fetch('/api/bio-analytics', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify({
+                type: 'link_click',
+                link_id: link.id,
+                bio_page_id: bioPage?.id,
+                referrer: document.referrer,
+                user_agent: userAgent,
+            }),
+        }).catch(error => console.error('Failed to track click:', error))
     }
 
     const handlePasswordSubmit = async () => {
-        if (!passwordPromptLink || !passwordInput) return
+        if (!passwordPromptLink || !passwordInput || passwordVerifying) return
         setPasswordVerifying(true); setPasswordError(null)
         try {
             const res = await fetch('/api/bio-links/verify-password', {
@@ -448,9 +442,13 @@ export default function BioPageClient({ username }: { username: string }) {
                 body: JSON.stringify({ link_id: passwordPromptLink.id, password: passwordInput })
             })
             if (res.ok) {
-                setUnlockedLinks(prev => new Set(prev).add(passwordPromptLink.id))
-                setPasswordPromptLink(null); setPasswordInput('')
-                handleLinkClickDirect(passwordPromptLink)
+                const { url } = await res.json()
+                if (!getBioLinkDestination(url, userAgent)) {
+                    setPasswordError('This destination is unavailable.')
+                    return
+                }
+                setUnlockedLinks(prev => ({ ...prev, [passwordPromptLink.id]: url }))
+                setPasswordInput('')
             } else { setPasswordError('Incorrect password. Please try again.') }
         } catch { setPasswordError('Failed to verify password. Please try again.') }
         finally { setPasswordVerifying(false) }
@@ -483,7 +481,7 @@ export default function BioPageClient({ username }: { username: string }) {
                     </div>
                     <h1 className="text-2xl font-bold text-slate-800 mb-2">Page Not Found</h1>
                     <p className="text-slate-600 mb-6">The bio page @{username} doesn&apos;t exist or has been removed.</p>
-                    <Button asChild><a href="/">Create Your Own Bio Page</a></Button>
+                    <Button asChild><Link href="/">Create Your Own Bio Page</Link></Button>
                 </div>
             </div>
         )
@@ -514,7 +512,7 @@ export default function BioPageClient({ username }: { username: string }) {
                             <button onClick={() => setSensitiveGatePassed(true)} className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-xl hover:from-amber-600 hover:to-orange-600 transition-all shadow-lg hover:shadow-xl active:scale-[0.98]">
                                 I am 18+ — Continue
                             </button>
-                            <a href="/" className="w-full py-3 px-4 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 font-medium rounded-xl text-center hover:bg-slate-200 dark:hover:bg-zinc-700 transition-all">Go Back</a>
+                            <Link href="/" className="w-full py-3 px-4 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 font-medium rounded-xl text-center hover:bg-slate-200 dark:hover:bg-zinc-700 transition-all">Go Back</Link>
                         </div>
                     </div>
                 </div>
@@ -568,44 +566,64 @@ export default function BioPageClient({ username }: { username: string }) {
                 {/* Links */}
                 <div className="space-y-3">
                     {visibleLinks.map((link) => {
+                        if (link.type === 'header') {
+                            return <h2 key={link.id} className={`pt-2 font-semibold ${theme.textPrimary}`}>{link.title}</h2>
+                        }
+
                         const scheduleLabel = getScheduleLabel(link)
-                        const isProtected = !!link.password_hash && !unlockedLinks.has(link.id)
-                        const isSensitive = link.sensitive_content
+                        const isProtected = link.has_password && !unlockedLinks[link.id]
+                        const needsConfirmation = link.sensitive_content && !sensitiveGatePassed
+                        const destination = destinationFor(link)
+                        const direct = isProtected || needsConfirmation ? null : destination
+                        const Tag = direct ? 'a' : 'button'
 
                         return (
-                            <button
-                                key={link.id}
-                                onClick={() => handleLinkClick(link)}
-                                className={`
-                                    w-full p-4 rounded-xl border transition-all duration-200
-                                    ${theme.buttonBg} ${theme.buttonBorder} ${theme.buttonText} ${theme.buttonHover}
-                                    ${animations[link.animation] || ''}
-                                    flex items-center justify-between gap-3 group
-                                    shadow-sm hover:shadow-md relative
-                                `}
-                            >
-                                <div className="flex items-center gap-3 flex-1 min-w-0">
-                                    {link.icon && <span className="text-xl shrink-0">{link.icon}</span>}
-                                    {link.thumbnail_url && (
-                                        <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0">
-                                            <Image src={link.thumbnail_url} alt="" width={40} height={40} className="object-cover" unoptimized />
-                                        </div>
-                                    )}
-                                    <div className="flex flex-col items-start min-w-0">
-                                        <span className="font-medium truncate">{link.title}</span>
-                                        {scheduleLabel && (
-                                            <span className="inline-flex items-center gap-1 text-[10px] opacity-70 mt-0.5">
-                                                <Clock className="w-2.5 h-2.5" /> {scheduleLabel}
-                                            </span>
+                            <div key={link.id}>
+                                <Tag
+                                    {...(direct
+                                        ? { href: direct.href, target: direct.target, rel: 'noopener noreferrer' }
+                                        : { type: 'button' as const, disabled: !destination && !isProtected })}
+                                    onClick={() => {
+                                        if (direct) trackLinkClick(link, direct.canOfferWebFallback)
+                                        else if (needsConfirmation) setSensitiveConfirmLink(link)
+                                        else if (isProtected) openPasswordPrompt(link)
+                                    }}
+                                    className={`
+                                        w-full p-4 rounded-xl border transition-all duration-200
+                                        ${theme.buttonBg} ${theme.buttonBorder} ${theme.buttonText} ${theme.buttonHover}
+                                        ${animations[link.animation] || ''}
+                                        flex items-center justify-between gap-3 group
+                                        shadow-sm hover:shadow-md relative
+                                    `}
+                                >
+                                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                                        {link.icon && <span className="text-xl shrink-0">{link.icon}</span>}
+                                        {link.thumbnail_url && (
+                                            <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0">
+                                                <Image src={link.thumbnail_url} alt="" width={40} height={40} className="object-cover" unoptimized />
+                                            </div>
                                         )}
+                                        <div className="flex flex-col items-start min-w-0">
+                                            <span className="font-medium truncate">{link.title}</span>
+                                            {scheduleLabel && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] opacity-70 mt-0.5">
+                                                    <Clock className="w-2.5 h-2.5" /> {scheduleLabel}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    {isSensitive && <ShieldAlert className="w-3.5 h-3.5 opacity-50" />}
-                                    {isProtected && <Lock className="w-3.5 h-3.5 opacity-50" />}
-                                    <ExternalLink className="w-4 h-4 opacity-50 group-hover:opacity-100 transition-opacity" />
-                                </div>
-                            </button>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        {link.sensitive_content && <ShieldAlert className="w-3.5 h-3.5 opacity-50" />}
+                                        {isProtected && <Lock className="w-3.5 h-3.5 opacity-50" />}
+                                        <ExternalLink className="w-4 h-4 opacity-50 group-hover:opacity-100 transition-opacity" />
+                                    </div>
+                                </Tag>
+                                {webFallbackLinkId === link.id && direct?.canOfferWebFallback && (
+                                    <a href={direct.webUrl} className={`mt-1 inline-block px-2 py-1 text-sm underline ${theme.textSecondary}`}>
+                                        Open website
+                                    </a>
+                                )}
+                            </div>
                         )
                     })}
                 </div>
@@ -647,21 +665,21 @@ export default function BioPageClient({ username }: { username: string }) {
                 {/* Branding */}
                 {bioPage.show_branding && (
                     <div className="mt-8 text-center">
-                        <a href="/" className={`inline-flex items-center gap-2 ${theme.textSecondary} opacity-60 hover:opacity-100 transition-opacity text-sm`}>
+                        <Link href="/" className={`inline-flex items-center gap-2 ${theme.textSecondary} opacity-60 hover:opacity-100 transition-opacity text-sm`}>
                             <LinkIcon className="w-4 h-4" />
                             <span>Powered by SEOLnk</span>
-                        </a>
+                        </Link>
                     </div>
                 )}
             </div>
 
             {/* Sensitive Content Modal */}
             {sensitiveConfirmLink && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                <div role="dialog" aria-modal="true" aria-labelledby="bio-sensitive-title" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
                     <div className="max-w-sm w-full bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                         <div className="bg-gradient-to-r from-amber-500 to-orange-500 p-4 text-center">
                             <ShieldAlert className="w-8 h-8 text-white mx-auto mb-2" />
-                            <h3 className="text-lg font-bold text-white">Sensitive Content</h3>
+                            <h3 id="bio-sensitive-title" className="text-lg font-bold text-white">Sensitive Content</h3>
                         </div>
                         <div className="p-5 space-y-4">
                             <p className="text-center text-sm text-slate-600 dark:text-slate-300">
@@ -669,8 +687,24 @@ export default function BioPageClient({ username }: { username: string }) {
                             </p>
                             <div className="flex gap-3">
                                 <button onClick={() => setSensitiveConfirmLink(null)} className="flex-1 py-2.5 px-4 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 font-medium rounded-xl text-sm hover:bg-slate-200 dark:hover:bg-zinc-700 transition-all">Cancel</button>
-                                <button onClick={() => handleSensitiveConfirm(sensitiveConfirmLink)} className="flex-1 py-2.5 px-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-xl text-sm hover:from-amber-600 hover:to-orange-600 transition-all">Continue</button>
+                                {sensitiveDestination ? (
+                                    <a href={sensitiveDestination.href} target={sensitiveDestination.target} rel="noopener noreferrer"
+                                        onClick={() => trackLinkClick(sensitiveConfirmLink, sensitiveDestination.canOfferWebFallback)}
+                                        className="flex-1 py-2.5 px-4 bg-gradient-to-r from-amber-500 to-orange-500 text-center text-white font-semibold rounded-xl text-sm hover:from-amber-600 hover:to-orange-600 transition-all">
+                                        {sensitiveDestination.appName ? `Open ${sensitiveDestination.appName}` : 'Continue'}
+                                    </a>
+                                ) : (
+                                    <button onClick={() => {
+                                        setSensitiveConfirmLink(null)
+                                        openPasswordPrompt(sensitiveConfirmLink)
+                                    }} className="flex-1 py-2.5 px-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-xl text-sm hover:from-amber-600 hover:to-orange-600 transition-all">
+                                        Continue
+                                    </button>
+                                )}
                             </div>
+                            {sensitiveDestination?.canOfferWebFallback && webFallbackLinkId === sensitiveConfirmLink.id && (
+                                <a href={sensitiveDestination.webUrl} className="block text-center text-sm underline">Open website</a>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -678,26 +712,41 @@ export default function BioPageClient({ username }: { username: string }) {
 
             {/* Password Modal */}
             {passwordPromptLink && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                <div role="dialog" aria-modal="true" aria-labelledby="bio-password-title" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
                     <div className="max-w-sm w-full bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                         <div className="bg-gradient-to-r from-purple-500 to-indigo-500 p-4 text-center">
                             <Lock className="w-8 h-8 text-white mx-auto mb-2" />
-                            <h3 className="text-lg font-bold text-white">Password Required</h3>
+                            <h3 id="bio-password-title" className="text-lg font-bold text-white">{unlockedDestination ? 'Link unlocked' : 'Password Required'}</h3>
                         </div>
                         <div className="p-5 space-y-4">
-                            <p className="text-center text-sm text-slate-600 dark:text-slate-300">
-                                &quot;<span className="font-semibold">{passwordPromptLink.title}</span>&quot; is password protected.
-                            </p>
-                            <div className="space-y-2">
-                                <input type="password" value={passwordInput} onChange={(e) => { setPasswordInput(e.target.value); setPasswordError(null) }} onKeyDown={(e) => e.key === 'Enter' && handlePasswordSubmit()} placeholder="Enter password" className="w-full px-4 py-3 border border-slate-200 dark:border-zinc-700 rounded-xl text-sm bg-slate-50 dark:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all" autoFocus />
-                                {passwordError && <p className="text-xs text-red-500 text-center">{passwordError}</p>}
-                            </div>
+                            {unlockedDestination ? (
+                                <p role="status" className="text-center text-sm text-slate-600 dark:text-slate-300">{passwordPromptLink.title}</p>
+                            ) : (
+                                <div className="space-y-3">
+                                    <p className="text-center text-sm text-slate-600 dark:text-slate-300">
+                                        &quot;<span className="font-semibold">{passwordPromptLink.title}</span>&quot; is password protected.
+                                    </p>
+                                    <input type="password" value={passwordInput} onChange={(e) => { setPasswordInput(e.target.value); setPasswordError(null) }} onKeyDown={(e) => e.key === 'Enter' && handlePasswordSubmit()} placeholder="Enter password" className="w-full px-4 py-3 border border-slate-200 dark:border-zinc-700 rounded-xl text-sm bg-slate-50 dark:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition-all" autoFocus />
+                                    {passwordError && <p role="alert" className="text-xs text-red-500 text-center">{passwordError}</p>}
+                                </div>
+                            )}
                             <div className="flex gap-3">
-                                <button onClick={() => { setPasswordPromptLink(null); setPasswordInput(''); setPasswordError(null) }} className="flex-1 py-2.5 px-4 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 font-medium rounded-xl text-sm hover:bg-slate-200 dark:hover:bg-zinc-700 transition-all">Cancel</button>
-                                <button onClick={handlePasswordSubmit} disabled={!passwordInput || passwordVerifying} className="flex-1 py-2.5 px-4 bg-gradient-to-r from-purple-500 to-indigo-500 text-white font-semibold rounded-xl text-sm hover:from-purple-600 hover:to-indigo-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
-                                    {passwordVerifying ? (<><Loader2 className="w-4 h-4 animate-spin" /> Verifying...</>) : 'Unlock'}
-                                </button>
+                                <button onClick={() => { setPasswordPromptLink(null); setPasswordInput(''); setPasswordError(null) }} className="flex-1 py-2.5 px-4 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 font-medium rounded-xl text-sm hover:bg-slate-200 dark:hover:bg-zinc-700 transition-all">{unlockedDestination ? 'Close' : 'Cancel'}</button>
+                                {unlockedDestination ? (
+                                    <a href={unlockedDestination.href} target={unlockedDestination.target} rel="noopener noreferrer"
+                                        onClick={() => trackLinkClick(passwordPromptLink, unlockedDestination.canOfferWebFallback)}
+                                        className="flex-1 py-2.5 px-4 bg-gradient-to-r from-purple-500 to-indigo-500 text-center text-white font-semibold rounded-xl text-sm hover:from-purple-600 hover:to-indigo-600 transition-all">
+                                        {unlockedDestination.appName ? `Open ${unlockedDestination.appName}` : 'Open link'}
+                                    </a>
+                                ) : (
+                                    <button onClick={handlePasswordSubmit} disabled={!passwordInput || passwordVerifying} className="flex-1 py-2.5 px-4 bg-gradient-to-r from-purple-500 to-indigo-500 text-white font-semibold rounded-xl text-sm hover:from-purple-600 hover:to-indigo-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                                        {passwordVerifying ? (<><Loader2 className="w-4 h-4 animate-spin" /> Verifying...</>) : 'Unlock'}
+                                    </button>
+                                )}
                             </div>
+                            {unlockedDestination?.canOfferWebFallback && webFallbackLinkId === passwordPromptLink.id && (
+                                <a href={unlockedDestination.webUrl} className="block text-center text-sm underline">Open website</a>
+                            )}
                         </div>
                     </div>
                 </div>

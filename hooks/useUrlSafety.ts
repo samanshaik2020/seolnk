@@ -1,9 +1,12 @@
 'use client'
 
 import { useState, useCallback, useRef } from 'react'
+import { authenticatedFetch } from '@/lib/authenticated-fetch'
+import { isHttpUrl } from '@/lib/http-url'
 
 interface UrlSafetyResult {
-    safe: boolean
+    safe: boolean | null
+    checked: boolean
     threats: Array<{
         threatType: string
         platformType: string
@@ -16,6 +19,8 @@ interface UrlSafetyResult {
 interface UseUrlSafetyReturn {
     isChecking: boolean
     isUnsafe: boolean
+    screenedUrl: string | null
+    warning: string | null
     threatType: string | null
     threatMessage: string | null
     checkUrl: (url: string) => Promise<boolean>
@@ -23,6 +28,7 @@ interface UseUrlSafetyReturn {
 }
 
 const THREAT_MESSAGES: Record<string, string> = {
+    INVALID_URL: 'Enter a valid HTTP or HTTPS URL',
     'MALWARE': '⚠️ This URL may contain malware that can harm your device',
     'SOCIAL_ENGINEERING': '⚠️ This URL may be a phishing site designed to steal your information',
     'UNWANTED_SOFTWARE': '⚠️ This URL may contain unwanted software',
@@ -38,12 +44,16 @@ export function useUrlSafety(): UseUrlSafetyReturn {
     const [isUnsafe, setIsUnsafe] = useState(false)
     const [threatType, setThreatType] = useState<string | null>(null)
     const [threatMessage, setThreatMessage] = useState<string | null>(null)
+    const [screenedUrl, setScreenedUrl] = useState<string | null>(null)
+    const [warning, setWarning] = useState<string | null>(null)
     const lastCheckedUrl = useRef<string>('')
 
     const reset = useCallback(() => {
         setIsUnsafe(false)
         setThreatType(null)
         setThreatMessage(null)
+        setScreenedUrl(null)
+        setWarning(null)
         lastCheckedUrl.current = ''
     }, [])
 
@@ -54,18 +64,17 @@ export function useUrlSafety(): UseUrlSafetyReturn {
         }
 
         // Validate URL format first
-        try {
-            new URL(url)
-        } catch {
-            reset()
-            return true // Don't flag invalid URLs as unsafe
+        if (!isHttpUrl(url)) {
+            setIsUnsafe(true)
+            setThreatMessage(THREAT_MESSAGES.INVALID_URL)
+            return false
         }
 
         lastCheckedUrl.current = url
         setIsChecking(true)
 
         try {
-            const response = await fetch('/api/check-url', {
+            const response = await authenticatedFetch('/api/check-url', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ urlToCheck: url }),
@@ -73,20 +82,25 @@ export function useUrlSafety(): UseUrlSafetyReturn {
 
             const result: UrlSafetyResult = await response.json()
 
-            if (!result.safe && result.threats && result.threats.length > 0) {
+            if (result.safe === false && result.threats?.length) {
                 const threat = result.threats[0].threatType
                 setIsUnsafe(true)
                 setThreatType(threat)
                 setThreatMessage(THREAT_MESSAGES[threat] || '⚠️ This URL has been flagged as potentially dangerous')
                 return false
             } else {
-                reset()
+                setIsUnsafe(false)
+                setThreatType(null)
+                setThreatMessage(null)
+                setScreenedUrl(result.checked && result.safe ? url : null)
+                setWarning(result.warning ?? (response.ok ? null : 'URL screening is unavailable'))
                 return true
             }
         } catch (error) {
             console.error('Error checking URL safety:', error)
             // On error, don't block the user but reset state
             reset()
+            setWarning('URL screening is temporarily unavailable')
             return true
         } finally {
             setIsChecking(false)
@@ -96,6 +110,8 @@ export function useUrlSafety(): UseUrlSafetyReturn {
     return {
         isChecking,
         isUnsafe,
+        screenedUrl,
+        warning,
         threatType,
         threatMessage,
         checkUrl,
@@ -109,10 +125,14 @@ export function useUrlSafety(): UseUrlSafetyReturn {
 export function useMultipleUrlsSafety() {
     const [isChecking, setIsChecking] = useState(false)
     const [unsafeUrls, setUnsafeUrls] = useState<string[]>([])
+    const [screenedUrls, setScreenedUrls] = useState<string[]>([])
+    const [warning, setWarning] = useState<string | null>(null)
     const [threats, setThreats] = useState<Array<{ url: string; threatType: string }>>([])
 
     const reset = useCallback(() => {
         setUnsafeUrls([])
+        setScreenedUrls([])
+        setWarning(null)
         setThreats([])
     }, [])
 
@@ -140,15 +160,15 @@ export function useMultipleUrlsSafety() {
         setIsChecking(true)
 
         try {
-            const response = await fetch('/api/check-url', {
+            const response = await authenticatedFetch('/api/check-url', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ urls: validUrls }),
             })
 
-            const result = await response.json()
+            const result: UrlSafetyResult = await response.json()
 
-            if (!result.safe && result.threats && result.threats.length > 0) {
+            if (result.safe === false && result.threats?.length) {
                 const unsafe = result.threats.map((t: { threat: { url: string }; threatType: string }) => t.threat.url)
                 const threatInfo = result.threats.map((t: { threat: { url: string }; threatType: string }) => ({
                     url: t.threat.url,
@@ -159,11 +179,14 @@ export function useMultipleUrlsSafety() {
                 return false
             } else {
                 reset()
+                if (result.checked && result.safe) setScreenedUrls(validUrls)
+                setWarning(result.warning ?? (response.ok ? null : 'URL screening is unavailable'))
                 return true
             }
         } catch (error) {
             console.error('Error checking URLs safety:', error)
             reset()
+            setWarning('URL screening is temporarily unavailable')
             return true
         } finally {
             setIsChecking(false)
@@ -173,6 +196,8 @@ export function useMultipleUrlsSafety() {
     return {
         isChecking,
         unsafeUrls,
+        screenedUrls,
+        warning,
         threats,
         checkUrls,
         reset,

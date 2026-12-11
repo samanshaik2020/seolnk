@@ -1,18 +1,22 @@
-import { createClient } from '@supabase/supabase-js'
+import { protectedLinkFields } from '@/lib/protected-links'
+import { requireApiUser, validateCampaign } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 // POST - Assign links to a campaign
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { link_ids, link_type, campaign_id, user_id } = body
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: user_id } } = auth
 
-        if (!link_ids || !link_type || !user_id) {
+        const body = await request.json()
+        const { link_ids, link_type, campaign_id } = body
+
+        const campaignError = await validateCampaign(supabase, campaign_id, user_id)
+        if (campaignError) return campaignError
+
+        if (!Array.isArray(link_ids) || !link_ids.length || link_ids.length > 100 ||
+            !link_ids.every(id => typeof id === 'string') || typeof link_type !== 'string') {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
         }
 
@@ -25,7 +29,7 @@ export async function POST(request: NextRequest) {
             'aliases': 'custom_aliases',
         }
 
-        const tableName = tableMap[link_type]
+        const tableName = Object.hasOwn(tableMap, link_type) ? tableMap[link_type] : undefined
         if (!tableName) {
             return NextResponse.json({ error: 'Invalid link type' }, { status: 400 })
         }
@@ -52,29 +56,31 @@ export async function POST(request: NextRequest) {
 // GET - Get links for a specific campaign
 export async function GET(request: NextRequest) {
     try {
+        const auth = await requireApiUser(request)
+        if (auth.error) return auth.error
+        const { db: supabase, user: { id: userId } } = auth
+
         const { searchParams } = new URL(request.url)
         const campaignId = searchParams.get('campaign_id')
-        const userId = searchParams.get('user_id')
 
-        if (!userId) {
-            return NextResponse.json({ error: 'User ID required' }, { status: 400 })
+        if (campaignId !== 'uncategorized') {
+            const campaignError = await validateCampaign(supabase, campaignId, userId)
+            if (campaignError) return campaignError
         }
 
-        // Build query condition
-        const condition = campaignId === 'uncategorized'
-            ? { campaign_id: null }
-            : campaignId
-                ? { campaign_id: campaignId }
-                : {}
-
-        // Fetch all link types
-        const [cards, rotators, expiring, protected_links, aliases] = await Promise.all([
-            supabase.from('cards').select('*').eq('user_id', userId).match(condition).order('created_at', { ascending: false }),
-            supabase.from('rotators').select('*').eq('user_id', userId).match(condition).order('created_at', { ascending: false }),
-            supabase.from('expiring_links').select('*').eq('user_id', userId).match(condition).order('created_at', { ascending: false }),
-            supabase.from('password_protected_links').select('*').eq('user_id', userId).match(condition).order('created_at', { ascending: false }),
-            supabase.from('custom_aliases').select('*').eq('user_id', userId).match(condition).order('created_at', { ascending: false }),
-        ])
+        const tables = ['cards', 'rotators', 'expiring_links', 'password_protected_links', 'custom_aliases'] as const
+        const results = await Promise.all(tables.map(table => {
+            const query = supabase.from(table)
+                .select(table === 'password_protected_links' ? protectedLinkFields : '*')
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+            if (campaignId === 'uncategorized') return query.is('campaign_id', null)
+            return campaignId ? query.eq('campaign_id', campaignId) : query
+        }))
+        if (results.some(result => result.error)) {
+            return NextResponse.json({ error: 'Could not load campaign links' }, { status: 500 })
+        }
+        const [cards, rotators, expiring, protected_links, aliases] = results
 
         return NextResponse.json({
             cards: cards.data || [],
